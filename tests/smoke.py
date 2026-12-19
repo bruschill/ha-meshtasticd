@@ -25,8 +25,9 @@ def docker(*args, check=True, timeout=30):
                           check=check, timeout=timeout)
 
 
-def wait_for_log(cid, message):
-    for _ in range(40):
+def wait_for_log(cid, message, timeout=15):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         if message in docker("logs", cid).stdout:
             return
         time.sleep(0.25)
@@ -89,7 +90,16 @@ def simulator(folder, hotplug=False, discovery=None):
             attach(usb, "radio")
         wait_for_port(cid, True)
         if discovery:
-            wait_for_log(cid, "Announced Meshtastic gateway")
+            wait_for_log(cid, "Supervisor discovery failed")
+            assert "test redirect" in docker("logs", discovery[1]).stdout
+            assert "Announced Meshtastic gateway" not in docker("logs", cid).stdout
+            docker("exec", cid, "bash", "-c",
+                   'for f in /proc/[0-9]*/comm; do '
+                   'if [[ $(cat "$f") == meshtasticd ]]; then '
+                   'envfile=${f%/comm}/environ; '
+                   '[[ -r "$envfile" ]] && ! grep -aq "SUPERVISOR_TOKEN=" "$envfile"; exit $?; fi; done; exit 1')
+            wait_for_log(cid, "Announced Meshtastic gateway", timeout=45)
+            print("PASS: redirect rejected, retry succeeded and daemon has no Supervisor token")
             assert docker("logs", discovery[1]).stdout.count("valid announcement") == 1
         # TCPInterface can return before its reader sends the initial heartbeat.
         ready = Event()

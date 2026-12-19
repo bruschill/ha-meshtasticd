@@ -2,6 +2,10 @@
 set -eu
 umask 077
 
+# Only the monitor needs this credential. Do not pass it to the daemon.
+supervisor_token=${SUPERVISOR_TOKEN:-}
+unset SUPERVISOR_TOKEN HASSIO_TOKEN
+
 mkdir -p /data/node
 cd /data/node
 echo "MeshTadpole USB monitor for meshtasticd $(meshtasticd --version)"
@@ -40,10 +44,13 @@ gateway_ready() {
 
 announce_gateway() {
     # Keep the token out of process arguments and bypass HTTP proxies.
-    curl --disable --silent --show-error --fail --max-time 3 --noproxy '*' \
+    local status
+    status=$(curl --disable --silent --show-error --max-time 3 --noproxy '*' \
+        --write-out '%{http_code}' \
         --output /dev/null --header @- --header 'Content-Type: application/json' \
         --data '{"service":"meshtastic","config":{"port":4403}}' \
-        http://supervisor/discovery <<< "Authorization: Bearer $SUPERVISOR_TOKEN"
+        http://supervisor/discovery <<< "Authorization: Bearer $supervisor_token") || return 1
+    [[ "$status" == 2?? ]]
 }
 
 pid=""
@@ -89,7 +96,7 @@ while true; do
         announce_at=0
         announced=false
     fi
-    if [[ -n "$pid" && -n "${SUPERVISOR_TOKEN:-}" && "$announced" == false && $SECONDS -ge $announce_at ]] && gateway_ready; then
+    if [[ -n "$pid" && -n "$supervisor_token" && "$announced" == false && $SECONDS -ge $announce_at ]] && gateway_ready; then
         if announce_gateway; then
             announced=true
             echo "Announced Meshtastic gateway to Supervisor."

@@ -1,7 +1,8 @@
 # 0.3.0
 
 - Announce a listening gateway through Supervisor when the daemon starts or restarts. The integration needs [Supervisor discovery support](https://github.com/meshtastic/home-assistant/pull/326) to show the setup card.
-- Keep manual TCP setup available when discovery fails.
+- Retry failed announcements after 30 seconds and keep manual TCP setup available.
+- Keep the Supervisor token out of the radio daemon's environment.
 
 # 0.2.0
 

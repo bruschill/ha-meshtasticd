@@ -24,6 +24,17 @@ Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for
 3. If no card appears, select **Add integration → Meshtastic → TCP**. Use host `23305127-meshtasticd` and port `4403` for the GitHub URL above. For a manual install from the local apps folder, use `local-meshtasticd`. Leave the TCP proxy off.
 4. Turn on **Enable Web Client** in the integration options. As a Home Assistant administrator, open **Meshtastic** in the sidebar and select **Open** on your gateway. Reload the page if the sidebar entry is missing.
 
+### Test automatic discovery
+
+The app and the integration are separate. The integration must include [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). Version 0.9.0 of the integration lacks this feature.
+
+1. Back up Home Assistant before testing an unreleased integration. If testing a source checkout, replace `/config/custom_components/meshtastic` with the `meshtastic` folder from its `custom_components` directory. Keep any old copy outside `custom_components`. Restart Home Assistant.
+2. Start this app with the USB stick disconnected. Attach the antenna and plug in the stick. Look for **Announced Meshtastic gateway to Supervisor** in the app log. This means Supervisor accepted the announcement.
+3. Open **Settings → Devices & services**. For a new gateway, confirm the Meshtastic card. If the endpoint is already configured, expect the existing entry to reconnect without a duplicate card. Leave that entry in place.
+4. On a first install, disconnect and reconnect the radio while choosing nodes. Check that only one setup flow is open. Finish setup and verify that the gateway reconnects after another unplug and replug.
+
+If Supervisor rejects a request, the app retries after 30 seconds. If it accepts a request but no card appears, check the integration version, existing entries and ignored discoveries. Keep the host port blank.
+
 ## 3. Set the region and channels once
 
 1. In the web client, select **Set region** or go to **Radio Config → LoRa → Region**. Choose the [region for the radio’s physical location](https://meshtastic.org/docs/configuration/radio/lora/). Match the modem preset and frequency slot on your other nodes. Save the changes and allow time for a reconnect.
