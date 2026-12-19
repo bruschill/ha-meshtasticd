@@ -1,7 +1,7 @@
 name: Meshtasticd for MeshTadpole
 slug: meshtasticd
 url: https://github.com/bruschill/ha-meshtasticd
-version: "0.2.0"
+version: "0.3.0"
 description: Run a Meshtastic node on a USB MeshTadpole and connect over TCP.
 arch:
   - aarch64
@@ -10,6 +10,8 @@ startup: services
 boot: auto
 init: true
 usb: true
+discovery:
+  - meshtastic
 ports:
   4403/tcp: null
 options: {}

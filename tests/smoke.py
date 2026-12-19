@@ -9,6 +9,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Event
+from uuid import uuid4
 
 import yaml
 from meshtastic.tcp_interface import TCPInterface
@@ -53,10 +54,28 @@ def attach(usb, name, pid="5512"):
 
 
 @contextmanager
-def simulator(folder, hotplug=False):
+def supervisor():
+    network = f"tadpole-{uuid4().hex}"
+    docker("network", "create", network)
+    try:
+        script = Path(__file__).resolve().with_name("supervisor.py")
+        cid = docker("run", "-d", "--network", network, "--network-alias", "supervisor",
+                     "-v", f"{script}:/server.py:ro", "python:3.14-alpine", "python", "/server.py",
+                     timeout=180).stdout.strip()
+        try:
+            yield network, cid
+        finally:
+            docker("rm", "-f", cid, check=False)
+    finally:
+        docker("network", "rm", network, check=False)
+
+
+@contextmanager
+def simulator(folder, hotplug=False, discovery=None):
     # Only a temporary inventory and simulated profile, never host USB devices.
     usb = folder / "usb"
-    cid = docker("run", "-d", "--init", "--publish", "127.0.0.1::4403",
+    args = ["--network", discovery[0], "-e", "SUPERVISOR_TOKEN=fixture"] if discovery else []
+    cid = docker("run", "-d", "--init", *args, "--publish", "127.0.0.1::4403",
                  "-e", "USB_SYSFS=/fixture", "-v", f"{usb}:/fixture:ro",
                  "-v", f"{folder}/data:/data",
                  "-v", f"{folder}/sim.yaml:/etc/meshtasticd/config.yaml:ro",
@@ -66,8 +85,12 @@ def simulator(folder, hotplug=False):
         if hotplug:
             wait_for_log(cid, "Waiting for MeshTadpole")
             wait_for_port(cid, False)
+            assert "valid announcement" not in docker("logs", discovery[1]).stdout
             attach(usb, "radio")
         wait_for_port(cid, True)
+        if discovery:
+            wait_for_log(cid, "Announced Meshtastic gateway")
+            assert docker("logs", discovery[1]).stdout.count("valid announcement") == 1
         # TCPInterface can return before its reader sends the initial heartbeat.
         ready = Event()
 
@@ -83,10 +106,13 @@ def simulator(folder, hotplug=False):
         finally:
             pub.unsubscribe(connected, topic)
         if hotplug:
+            assert docker("logs", discovery[1]).stdout.count("valid announcement") == 1
             (usb / "radio" / "idVendor").unlink()
             wait_for_port(cid, False)
             (usb / "radio" / "idVendor").write_text("1a86\n")
             wait_for_port(cid, True)
+            wait_for_log(discovery[1], "valid announcement\nvalid announcement")
+            print("PASS: Supervisor discovery on attach and reconnect")
             extra = attach(usb, "another")
             wait_for_log(cid, "Multiple CH341")
             wait_for_port(cid, False)
@@ -112,6 +138,7 @@ def simulator(folder, hotplug=False):
 
 def main():
     manifest = yaml.safe_load((APP / "config.yaml").read_text())
+    assert manifest["discovery"] == ["meshtastic"]
     assert manifest["usb"] and manifest["ports"] == {"4403/tcp": None}
     assert not any(manifest.get(k) for k in ("host_network", "full_access", "privileged"))
     assert manifest["slug"] == "meshtasticd" and "aarch64" in manifest["arch"]
@@ -131,7 +158,7 @@ def main():
         profile["Lora"]["Module"] = "sim"
         profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
         (folder / "sim.yaml").write_text(yaml.safe_dump(profile))
-        with simulator(folder, hotplug=True) as client:
+        with supervisor() as discovery, simulator(folder, hotplug=True, discovery=discovery) as client:
             node_id = client.myInfo.my_node_num
             assert node_id and client.getMyNodeInfo()["user"]["longName"] != "Tadpole test"
             client.localNode.setOwner(long_name="Tadpole test", short_name="TEST")

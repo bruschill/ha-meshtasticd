@@ -32,6 +32,20 @@ scan_usb() {
     done
 }
 
+# A TCP probe can disconnect the radio's current client. Check the kernel
+# listener table instead (4403 = 0x1133, LISTEN = 0x0A).
+gateway_ready() {
+    awk '$2 ~ /:1133$/ && $4 == "0A" { ready=1 } END { exit !ready }' /proc/net/tcp*
+}
+
+announce_gateway() {
+    # Keep the token out of process arguments and bypass HTTP proxies.
+    curl --disable --silent --show-error --fail --max-time 3 --noproxy '*' \
+        --output /dev/null --header @- --header 'Content-Type: application/json' \
+        --data '{"service":"meshtastic","config":{"port":4403}}' \
+        http://supervisor/discovery <<< "Authorization: Bearer $SUPERVISOR_TOKEN"
+}
+
 pid=""
 stop_node() {
     [[ -n "$pid" ]] || return 0
@@ -72,6 +86,17 @@ while true; do
         echo "Starting meshtasticd on internal TCP port 4403."
         stdbuf -oL -eL meshtasticd --config=/etc/meshtasticd/config.yaml --fsdir=/data/node &
         pid=$!
+        announce_at=0
+        announced=false
+    fi
+    if [[ -n "$pid" && -n "${SUPERVISOR_TOKEN:-}" && "$announced" == false && $SECONDS -ge $announce_at ]] && gateway_ready; then
+        if announce_gateway; then
+            announced=true
+            echo "Announced Meshtastic gateway to Supervisor."
+        else
+            announce_at=$((SECONDS + 30))
+            echo "Supervisor discovery failed. Retrying in 30 seconds. Manual TCP setup is available."
+        fi
     fi
     sleep 2
 done

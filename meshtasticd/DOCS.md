@@ -13,15 +13,15 @@ Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Discon
 
 Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the radio profile and successful daemon startup. The app can stay running while the radio is absent.
 
-**Updating from 0.1.0 on GitHub?** Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. Back up your app data before updating.
+**Updating an existing installation?** Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. Back up your app data before updating.
 
 **Already installed a local copy?** Back it up and stop it before starting the repository version. These are separate installations with separate data. The new app starts with fresh settings and keys. Keep the local copy until you verify the replacement. To switch back, stop the new app before starting the local one.
 
 ## 2. Connect Home Assistant
 
 1. Install [Meshtastic](https://github.com/meshtastic/home-assistant) from **Settings → Marketplace** or HACS and restart Home Assistant. The current integration lists Home Assistant Core 2026.12.2 or later as its minimum.
-2. Go to **Settings → Devices & services → Add integration → Meshtastic**.
-3. Choose **TCP**. Use host `23305127-meshtasticd` and port `4403` for the GitHub URL above. For a manual install from the local apps folder, use `local-meshtasticd`. Leave the TCP proxy off.
+2. Open **Settings → Devices & services**. If your integration includes [PR #326](https://github.com/meshtastic/home-assistant/pull/326), confirm the discovered gateway and continue to step 4. If you already configured the gateway, keep the existing entry.
+3. If no card appears, select **Add integration → Meshtastic → TCP**. Use host `23305127-meshtasticd` and port `4403` for the GitHub URL above. For a manual install from the local apps folder, use `local-meshtasticd`. Leave the TCP proxy off.
 4. Turn on **Enable Web Client** in the integration options. As a Home Assistant administrator, open **Meshtastic** in the sidebar and select **Open** on your gateway. Reload the page if the sidebar entry is missing.
 
 ## 3. Set the region and channels once
@@ -31,7 +31,7 @@ Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for
 3. For manual setup, open **Channels** and select a slot. Match the channel name and pre-shared key exactly. Keep one primary channel in slot 0. Use secondary slots for additional channels. Save changes.
 4. Recheck the region, preset and frequency slot. With automatic slot selection, a new primary channel name can change the frequency. See [channel settings](https://meshtastic.org/docs/configuration/radio/channels/).
 
-Once configured, the app checks for a USB adapter every two seconds and restarts the daemon when the adapter returns. Home Assistant may take longer to reconnect. The first TCP setup is manual. There is no need to enter your channel keys in the app configuration.
+Once configured, the app checks for a USB adapter every two seconds and restarts the daemon when the adapter returns. Home Assistant may take longer to reconnect. Supervisor can remember an announcement while USB is disconnected. If setup fails, plug the radio back in and retry. There is no need to enter your channel keys in the app configuration.
 
 The USB stick carries radio identification information. Settings and keys live on the computer running the daemon.
 

@@ -1,3 +1,8 @@
+# 0.3.0
+
+- Announce a listening gateway through Supervisor when the daemon starts or restarts. The integration needs [Supervisor discovery support](https://github.com/meshtastic/home-assistant/pull/326) to show the setup card.
+- Keep manual TCP setup available when discovery fails.
+
 # 0.2.0
 
 - Start the app with or without the USB stick connected. Detect the CH341 SPI bridge every two seconds.
