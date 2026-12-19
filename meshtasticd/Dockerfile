@@ -1,0 +1,11 @@
+# Meshtastic's multi-architecture Debian beta, 2.7.26.54e0d8d.
+FROM meshtastic/meshtasticd@sha256:23e92b1331a3a471eaef0c63cbca4365ca40b3111a9781cfdbe5a5114e5773d4
+
+COPY meshtasticd.yaml /etc/meshtasticd/config.yaml
+COPY run.sh /usr/local/bin/start-meshtasticd
+RUN test "$(meshtasticd --version)" = "2.7.26.54e0d8d" && \
+    test -s /etc/meshtasticd/available.d/lora-usb-meshtoad-e22.yaml && \
+    test -s /etc/meshtasticd/available.d/lora-usb-meshstick-1262.yaml && \
+    chmod 0755 /usr/local/bin/start-meshtasticd
+WORKDIR /data
+CMD ["/usr/local/bin/start-meshtasticd"]

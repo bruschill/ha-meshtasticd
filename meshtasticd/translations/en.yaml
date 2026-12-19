@@ -1,0 +1,2 @@
+network:
+  4403/tcp: Meshtastic TCP API (unauthenticated). Leave blank for Home Assistant only.
