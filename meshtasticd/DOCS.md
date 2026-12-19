@@ -11,7 +11,9 @@ Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Discon
 3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the base image and builds the app.
 4. Attach the antenna before plugging in the Tadpole. Leave the host port blank, keep protection mode enabled and start the app. Check **Log** for radio detection.
 
-The log should identify a CH341 device and select a hardware profile. Enable **Start on boot** if needed.
+Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the radio profile and successful daemon startup. The app can stay running while the radio is absent.
+
+**Updating from 0.1.0 on GitHub?** Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. Back up your app data before updating.
 
 **Already installed a local copy?** Back it up and stop it before starting the repository version. These are separate installations with separate data. The new app starts with fresh settings and keys. Keep the local copy until you verify the replacement. To switch back, stop the new app before starting the local one.
 
@@ -20,16 +22,24 @@ The log should identify a CH341 device and select a hardware profile. Enable **S
 1. Install [Meshtastic](https://github.com/meshtastic/home-assistant) from **Settings → Marketplace** or HACS and restart Home Assistant. The current integration lists Home Assistant Core 2026.12.2 or later as its minimum.
 2. Go to **Settings → Devices & services → Add integration → Meshtastic**.
 3. Choose **TCP**. Use host `23305127-meshtasticd` and port `4403` for the GitHub URL above. For a manual install from the local apps folder, use `local-meshtasticd`. Leave the TCP proxy off.
-4. Enable the integration's web client. As a Home Assistant administrator, open **Meshtastic** in the sidebar and select **Open** on your gateway. Reload the page if the sidebar entry is missing.
-5. Choose the [LoRa region](https://meshtastic.org/docs/configuration/radio/lora/) for your location before transmitting. Match your existing mesh's modem preset, frequency slot and channels. Save changes. The node may restart. Check the app is running again after a configuration change.
+4. Turn on **Enable Web Client** in the integration options. As a Home Assistant administrator, open **Meshtastic** in the sidebar and select **Open** on your gateway. Reload the page if the sidebar entry is missing.
+
+## 3. Set the region and channels once
+
+1. In the web client, select **Set region** or go to **Radio Config → LoRa → Region**. Choose the [region for the radio’s physical location](https://meshtastic.org/docs/configuration/radio/lora/). Match the modem preset and frequency slot on your other nodes. Save the changes and allow time for a reconnect.
+2. To join an existing mesh, copy the channel share URL from a trusted node. In the web client, choose **Channels → Import**. Paste it into **Channel Set/QR Code URL**. Check each destination slot. Leave **Import LoRa Config** off to keep the radio settings you just chose. Confirm and save. Anyone with the link can read the keys, so keep it private.
+3. For manual setup, open **Channels** and select a slot. Match the channel name and pre-shared key exactly. Keep one primary channel in slot 0. Use secondary slots for additional channels. Save changes.
+4. Recheck the region, preset and frequency slot. With automatic slot selection, a new primary channel name can change the frequency. See [channel settings](https://meshtastic.org/docs/configuration/radio/channels/).
+
+Once configured, the app checks for a USB adapter every two seconds and restarts the daemon when the adapter returns. Home Assistant may take longer to reconnect. The first TCP setup is manual. There is no need to enter your channel keys in the app configuration.
 
 The USB stick carries radio identification information. Settings and keys live on the computer running the daemon.
 
-## 3. Verify on the Pi
+## 4. Verify on the Pi
 
 - Confirm that Home Assistant shows your local node. Record its node ID and set a recognizable node name.
 - Use a second node to send a test message on a shared private channel. Confirm the message and sender appear in Home Assistant. Send a reply and check it arrives.
-- Restart the app and confirm that the node ID, name, region and channels are unchanged. Verify that the integration reconnects.
+- Unplug the USB stick, wait for the waiting message, then plug it back in. Restart the app and confirm that the node ID, name, region and channels are unchanged. Verify that the integration reconnects.
 - Include the app in a Home Assistant backup. Protect the backup because the app's persistent `/data/node` directory contains private keys and channel settings. Uninstalling the app can erase these files.
 
 ## Troubleshooting
@@ -37,7 +47,8 @@ The USB stick carries radio identification information. Settings and keys live o
 | Symptom | What to check |
 | --- | --- |
 | Missing from the app store | Verify the repository URL, select **Check for updates**, refresh the page and inspect **Settings → System → Logs → Supervisor**. |
-| Could not locate CH341 or any devices | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
+| Waiting for MeshTadpole USB or could not locate CH341 | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
+| Multiple CH341 SPI devices found | Disconnect all other adapters with USB ID `1a86:5512`. The app pauses to avoid selecting the wrong one. |
 | Unknown product, missing profile or blank MAC | Save the USB product name and startup error. Confirm the hardware revision and factory EEPROM programming with the vendor before changing anything. |
 | Connection failed | Check the app log first. Use TCP with port `4403` and the host shown in the app's **Info** tab. The [repository ID](https://developers.home-assistant.io/docs/apps/repository/#the-repository-id) varies with the URL. Close other direct clients. The integration's built-in web client shares the connection. |
 | No messages | Check region, frequency slot, preset and channel keys on both nodes. Test at short range with antennas connected. |

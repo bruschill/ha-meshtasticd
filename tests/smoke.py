@@ -6,9 +6,9 @@
 import subprocess
 import tempfile
 import time
-from threading import Event
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Event
 
 import yaml
 from meshtastic.tcp_interface import TCPInterface
@@ -20,29 +20,54 @@ IMAGE = "ha-meshtasticd:test"
 
 def docker(*args, check=True, timeout=30):
     return subprocess.run(["docker", *args], text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE if args[0] == "logs" else None,
                           check=check, timeout=timeout)
 
 
+def wait_for_log(cid, message):
+    for _ in range(40):
+        if message in docker("logs", cid).stdout:
+            return
+        time.sleep(0.25)
+    raise TimeoutError(message)
+
+
+def wait_for_port(cid, expected):
+    for _ in range(50):
+        sockets = docker("exec", cid, "cat", "/proc/net/tcp", "/proc/net/tcp6").stdout
+        listening = any(row[1].endswith(f":{4403:04X}") and row[3] == "0A"
+                        for row in map(str.split, sockets.splitlines()) if len(row) >= 4)
+        if listening == expected:
+            return
+        time.sleep(0.25)
+    raise TimeoutError(f"Expected listening={expected}")
+
+
+def attach(usb, name, pid="5512"):
+    path = usb / name
+    path.mkdir()
+    (path / "devnum").write_text("3\n")
+    (path / "idProduct").write_text(pid + "\n")
+    (path / "idVendor").write_text("1a86\n")
+    return path
+
+
 @contextmanager
-def simulator(folder):
-    # Replace only the hardware profile. Use the production startup script.
+def simulator(folder, hotplug=False):
+    # Only a temporary inventory and simulated profile, never host USB devices.
+    usb = folder / "usb"
     cid = docker("run", "-d", "--init", "--publish", "127.0.0.1::4403",
+                 "-e", "USB_SYSFS=/fixture", "-v", f"{usb}:/fixture:ro",
                  "-v", f"{folder}/data:/data",
                  "-v", f"{folder}/sim.yaml:/etc/meshtasticd/config.yaml:ro",
                  IMAGE).stdout.strip()
     try:
         port = int(docker("port", cid, "4403/tcp").stdout.strip().rsplit(":", 1)[1])
-        for _ in range(60):
-            if docker("inspect", "-f", "{{.State.Running}}", cid).stdout.strip() != "true":
-                raise RuntimeError("Simulator exited")
-            # Do not probe with a second TCP connection. It can displace the client.
-            sockets = docker("exec", cid, "cat", "/proc/net/tcp", "/proc/net/tcp6").stdout
-            if any(row[1].endswith(f":{4403:04X}") and row[3] == "0A"
-                   for row in map(str.split, sockets.splitlines()) if len(row) >= 4):
-                break
-            time.sleep(0.25)
-        else:
-            raise TimeoutError("Simulator did not listen on port 4403")
+        if hotplug:
+            wait_for_log(cid, "Waiting for MeshTadpole")
+            wait_for_port(cid, False)
+            attach(usb, "radio")
+        wait_for_port(cid, True)
         # TCPInterface can return before its reader sends the initial heartbeat.
         ready = Event()
 
@@ -57,11 +82,31 @@ def simulator(folder):
                 yield client
         finally:
             pub.unsubscribe(connected, topic)
+        if hotplug:
+            (usb / "radio" / "idVendor").unlink()
+            wait_for_port(cid, False)
+            (usb / "radio" / "idVendor").write_text("1a86\n")
+            wait_for_port(cid, True)
+            extra = attach(usb, "another")
+            wait_for_log(cid, "Multiple CH341")
+            wait_for_port(cid, False)
+            (extra / "idVendor").unlink()
+            wait_for_port(cid, True)
+            print("PASS: attach, unplug, reattach and multiple-device guard")
+            # Simulate a daemon exit while the radio remains attached.
+            docker("exec", cid, "bash", "-c",
+                   'for f in /proc/[0-9]*/comm; do '
+                   'if [[ $(cat "$f") == meshtasticd ]]; then '
+                   'pid=${f%/comm}; kill -TERM "${pid##*/}"; exit 0; fi; done; exit 1')
+            wait_for_log(cid, "Retrying in 10 seconds")
+            wait_for_port(cid, False)
+            wait_for_port(cid, True)
+            print("PASS: daemon restart")
     except Exception:
         print(docker("logs", "--tail", "25", cid, check=False).stdout)
         raise
     finally:
-        docker("stop", "-t", "4", cid, check=False)
+        docker("stop", "-t", "9", cid, check=False)
         docker("rm", "-v", cid, check=False)
 
 
@@ -74,18 +119,19 @@ def main():
     assert profile["Lora"]["Module"] == "auto"
     assert profile["General"]["APIPort"] == 4403
     docker("build", "-q", "-t", IMAGE, str(APP), timeout=300)
-    result = docker("run", "--rm", "--network", "none", IMAGE, check=False, timeout=15)
-    assert result.returncode == 1 and "Could not locate CH341" in result.stdout
-    print("PASS: manifest, build, missing radio")
+    print("PASS: manifest and build")
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
+        usb = folder / "usb"
+        usb.mkdir()
+        attach(usb, "unrelated", "7523")
         data = folder / "data"
         data.mkdir()
         (data / "options.json").write_text("{}")
         profile["Lora"]["Module"] = "sim"
         profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
         (folder / "sim.yaml").write_text(yaml.safe_dump(profile))
-        with simulator(folder) as client:
+        with simulator(folder, hotplug=True) as client:
             node_id = client.myInfo.my_node_num
             assert node_id and client.getMyNodeInfo()["user"]["longName"] != "Tadpole test"
             client.localNode.setOwner(long_name="Tadpole test", short_name="TEST")
