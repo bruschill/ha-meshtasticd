@@ -1,3 +1,10 @@
+# 0.6.0
+
+- Back up before upgrading. Connect the original factory-programmed radio on first start. The app remembers its USB product and serial fingerprint once it starts listening. A different or unidentified adapter pauses startup.
+- Use Home Assistant's cold backup mode. The radio briefly goes offline while Supervisor copies the app data.
+- Check stored device, channel and configuration files before startup. If checks fail, the app leaves the preferences alone. Follow the recovery instructions in the Documentation tab.
+- Test upgrades from 0.5.1, sudden stops, damaged preferences, cold data restores and rollback in both native simulator jobs.
+
 # 0.5.1
 
 - Pause discovery when the radio process stops making progress, even if its TCP port still looks open.

@@ -13,7 +13,7 @@ Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Discon
 
 Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the USB product, the daemon’s `autoconf: Using` profile and **Meshtastic TCP gateway listening**. A CH341 bridge alone does not identify a radio. The app can stay running while the radio is absent.
 
-**Updating an existing installation?** Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. Back up your app data before updating.
+**Updating an existing installation?** Back up the app first. Leave only the original radio connected. Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. See [backup and recovery](#5-backup-and-recovery) before changing radios.
 
 **Already installed a local copy?** Back it up and stop it before starting the repository version. These are separate installations with separate data. The new app starts with fresh settings and keys. Keep the local copy until you verify the replacement. To switch back, stop the new app before starting the local one.
 
@@ -65,6 +65,26 @@ The USB stick carries radio identification information. Settings and keys live o
 
 The monitor checks the TCP listener and a Linux counter that changes when the firmware's main thread yields. If the TCP port is closed or the counter stays unchanged for 90 seconds, the monitor stops the daemon and retries after 10 seconds. Discovery pauses during a stall. If Linux cannot report the listener state, the app pauses discovery and keeps checking the daemon. A failed port check alone does not trigger a restart. It never opens a second TCP connection. A quiet mesh is normal. A busy but unresponsive radio can still pass these checks. If restarts repeat, save redacted log lines and check the USB connection and radio profile.
 
+## 5. Backup and recovery
+
+### Before an update
+
+1. In **Settings → System → Backups**, create a backup that includes **Meshtasticd for MeshTadpole**. Keep the backup and its decryption information somewhere safe outside the Pi. Avoid sharing backups or raw logs.
+2. Record the installed app version and node ID privately. Save a separate copy of your channel settings securely. A channel link contains keys.
+3. Leave the original radio connected during the first startup on 0.6.0 or later. Older versions did not record a USB fingerprint, so the app cannot tell whether you changed radios before that first successful start.
+
+From 0.6.0, Supervisor stops the app during backups so the files stay consistent. Expect a short interruption. Messages sent during that time may be missed.
+
+### Restore or roll back
+
+1. Stop the app. Keep the existing integration and the original backup. If you need to preserve the current state, make a separate backup before restoring.
+2. Under **Settings → System → Backups**, select the known-good backup and restore the Tadpole app and its data. Use a backup from before the update to roll back. Check the restored version and disable automatic app updates during a rollback. Restoring data replaces newer settings.
+3. Use the original stick. Keep any other copy of this node offline. Start the app, verify the node ID, region and channels, and exchange a message on a private test channel. Re-enable automatic updates when ready.
+
+The app stores a fingerprint of the USB product and serial in app data. Duplicate USB identifiers cannot distinguish two physical devices. If the original radio fails, keep the backup and set up a replacement with separate, fresh app data. Do not delete the original data to bypass the check.
+
+The app checks the saved preference format and version used by the pinned firmware. A new node may lack a config file until the first edit. Once observed, the file must remain present. These checks detect missing files and structural damage. They cannot identify every change to an otherwise readable file. Older backups can lack the tracking files.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -73,6 +93,8 @@ The monitor checks the TCP listener and a Linux counter that changes when the fi
 | Waiting for MeshTadpole USB or could not locate CH341 | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
 | Multiple CH341 SPI devices found | Disconnect all other adapters with USB ID `1a86:5512`. The app pauses to avoid selecting the wrong one. |
 | Unknown product, missing profile or blank MAC | Save the USB product name and startup error. Confirm the hardware revision and factory EEPROM programming with the vendor before changing anything. |
+| Different USB radio or missing identity | Reconnect the original stick. Verify the USB product and serial are available. Keep the backup. |
+| Missing or invalid saved preferences | Stop the app and restore the last known-good app backup. Avoid deleting individual files. |
 | Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |
 | Connection failed | Check the app log first. Use TCP with port `4403` and the host shown in the app's **Info** tab. The [repository ID](https://developers.home-assistant.io/docs/apps/repository/#the-repository-id) varies with the URL. Close other direct clients. The integration's built-in web client shares the connection. |
 | No messages | Check region, frequency slot, preset and channel keys on both nodes. Test at short range with antennas connected. |

@@ -4,6 +4,7 @@
 # ///
 """Run with uv run tests/smoke.py. No USB access or physical radio required."""
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -57,6 +58,7 @@ def daemon_pid(cid):
 def attach(usb, name, pid="5512"):
     path = usb / name
     path.mkdir()
+    (path / "serial").write_text("1234ABCD\n")
     (path / "product").write_text("MESHSTICK 1262\n")
     (path / "devnum").write_text("3\n")
     (path / "idProduct").write_text(pid + "\n")
@@ -82,7 +84,7 @@ def supervisor():
 
 
 @contextmanager
-def simulator(folder, discovery=None):
+def simulator(folder, discovery=None, image=IMAGE):
     # Only a temporary inventory and simulated profile, never host USB devices.
     usb = folder / "usb"
     args = []
@@ -99,7 +101,7 @@ def simulator(folder, discovery=None):
                  "-e", "USB_SYSFS=/fixture", "-v", f"{usb}:/fixture:ro",
                  "-v", f"{folder}/data:/data",
                  "-v", f"{folder}/sim.yaml:/etc/meshtasticd/config.yaml:ro",
-                 IMAGE).stdout.strip()
+                 image).stdout.strip()
     try:
         port = int(docker("port", cid, "4403/tcp").stdout.strip().rsplit(":", 1)[1])
         yield cid, port
@@ -235,8 +237,108 @@ exec /usr/bin/awk "$@"
         print("PASS: missing TCP listener triggers recovery without discovery")
 
 
+def configure_test_radio(client):
+    client.localNode.setOwner(long_name="Tadpole test", short_name="TEST")
+    node = client.localNode
+    channel = node.channels[1]
+    channel.role = channel_pb2.Channel.SECONDARY
+    channel.settings.name = "Test"
+    channel.settings.psk = bytes(range(16))
+    node.writeChannel(1)
+    node.localConfig.lora.region = config_pb2.Config.LoRaConfig.US
+    node.writeConfig("lora")
+    time.sleep(2)
+
+
+def verify_settings(client, node_id):
+    assert client.myInfo.my_node_num == node_id
+    assert client.getMyNodeInfo()["user"]["longName"] == "Tadpole test"
+    assert client.localNode.localConfig.lora.region == config_pb2.Config.LoRaConfig.US
+    restored = client.localNode.channels[1]
+    assert restored.role == channel_pb2.Channel.SECONDARY
+    assert restored.settings.name == "Test"
+    assert restored.settings.psk == bytes(range(16))
+    key = client.localNode.localConfig.security.public_key
+    assert len(key) == 32
+    return key
+
+
+def check_storage(folder):
+    data = folder / "data"
+    serial = folder / "usb/radio/serial"
+    previous = "ha-meshtasticd:legacy-051"
+    # Always build the actual old release, not a copy of the code under test.
+    source = subprocess.check_output(["git", "archive", "63cfddd32174fc4d2e5e075573180f34e0879108:meshtasticd"])
+    subprocess.run(["docker", "build", "--provenance=false", "-q", "-t", previous, "-"],
+                   input=source, check=True, timeout=600)
+    with simulator(folder, image=previous) as (cid, port):
+        wait_for_port(cid, True)
+        with connect(port) as client:
+            node_id = client.myInfo.my_node_num
+            configure_test_radio(client)
+    with simulator(folder, image=previous) as (cid, port):
+        wait_for_port(cid, True)
+        with connect(port) as client:
+            original_key = verify_settings(client, node_id)
+    # Preserve a cold copy before each migration so rollback uses the old data.
+    shutil.copytree(data, folder / "previous")
+    with simulator(folder) as (cid, port):
+        wait_for_log(cid, "Meshtastic TCP gateway listening")
+        with connect(port) as client:
+            assert verify_settings(client, node_id) == original_key
+    print("PASS: 0.5.1 upgrade preserved identity, owner, region, channel and keys")
+    assert (data / "radio.sha256").is_file() and (data / "config.saved").is_file()
+    shutil.copytree(data, folder / "backup")
+    with simulator(folder) as (cid, port):
+        wait_for_port(cid, True)
+        docker("kill", cid)
+    with simulator(folder) as (cid, port):
+        wait_for_port(cid, True)
+        with connect(port) as client:
+            assert verify_settings(client, node_id) == original_key
+    print("PASS: abrupt container stop and restart")
+
+    def expect_blocked(message):
+        def snapshot():
+            return {f.relative_to(data): f.read_bytes() for f in data.rglob("*") if f.is_file()}
+        before = snapshot()
+        with simulator(folder) as (cid, _):
+            wait_for_log(cid, message)
+            wait_for_port(cid, False)
+            assert "Starting meshtasticd" not in docker("logs", cid).stdout
+        assert snapshot() == before
+
+    serial.write_text("ABCD1234\n")
+    expect_blocked("Different USB radio")
+    serial.write_text("1234ABCD\n")
+    for name, payload in [("device", b""), ("channels", b"corrupt"), ("config", None)]:
+        path = data / "node/prefs" / f"{name}.proto"
+        saved = path.read_bytes()
+        if payload is None:
+            path.unlink()
+        else:
+            path.write_bytes(payload)
+        expect_blocked("Missing or invalid saved preferences")
+        path.write_bytes(saved)
+    print("PASS: replacement radio and damaged preferences leave stored files untouched")
+    data.rename(folder / "damaged")
+    shutil.copytree(folder / "backup", data)
+    with simulator(folder) as (cid, port):
+        wait_for_port(cid, True)
+        with connect(port) as client:
+            assert verify_settings(client, node_id) == original_key
+    data.rename(folder / "restored")
+    shutil.copytree(folder / "previous", data)
+    with simulator(folder, image=previous) as (cid, port):
+        wait_for_port(cid, True)
+        with connect(port) as client:
+            assert verify_settings(client, node_id) == original_key
+    print("PASS: cold data restore and rollback to 0.5.1")
+
+
 def main():
     manifest = yaml.safe_load((APP / "config.yaml").read_text())
+    assert manifest["backup"] == "cold"
     assert manifest["discovery"] == ["meshtastic"]
     assert manifest["usb"] and manifest["ports"] == {"4403/tcp": None}
     assert not any(manifest.get(k) for k in ("host_network", "full_access", "privileged", "hassio_api",
@@ -271,29 +373,17 @@ def main():
             with connect(port) as client:
                 assert client.myInfo.my_node_num == node_id
                 assert client.getMyNodeInfo()["user"]["longName"] == "Tadpole test"
-                # Exercise the same radio settings the HA web client edits, on the simulator only.
-                node = client.localNode
-                channel = node.channels[1]
-                channel.role = channel_pb2.Channel.SECONDARY
-                channel.settings.name = "Test"
-                channel.settings.psk = bytes(range(16))
-                node.writeChannel(1)
-                node.localConfig.lora.region = config_pb2.Config.LoRaConfig.US
-                node.writeConfig("lora")
-                time.sleep(2)
-        print("PASS: owner and node ID survived container replacement")
+                configure_test_radio(client)
         with simulator(folder) as (cid, port):
             wait_for_port(cid, True)
-            wait_for_log(cid, "Supervisor discovery unavailable")
             with connect(port) as client:
-                assert client.myInfo.my_node_num == node_id
-                assert client.localNode.localConfig.lora.region == config_pb2.Config.LoRaConfig.US
-                restored = client.localNode.channels[1]
-                assert restored.role == channel_pb2.Channel.SECONDARY
-                assert restored.settings.name == "Test"
-                assert restored.settings.psk == bytes(range(16))
+                verify_settings(client, node_id)
         assert (data / "options.json").read_text() == "{}"
         print("PASS: region and secondary channel survived container replacement")
+        data.rename(folder / "smoke-data")
+        data.mkdir()
+        (data / "options.json").write_text("{}")
+        check_storage(folder)
         check_missing_listener(folder, profile)
 
 

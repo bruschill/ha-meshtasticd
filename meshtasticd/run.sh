@@ -1,5 +1,5 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 umask 077
 
 # Only the monitor needs this credential. Do not pass it to the daemon.
@@ -74,6 +74,50 @@ report_radio() {
     esac
 }
 
+# meshtasticd 2.7.26 resets unreadable preferences to defaults. Check the
+# wire format and required top-level fields before it can rewrite the files.
+valid_prefs() {
+    local file="prefs/$1.proto"
+    [[ -f "$file" && -s "$file" && ! -L "$file" ]] || return 1
+    protoc --decode_raw < "$file" 2>/dev/null | awk -v version="$2:" -v field="$3" '
+        $1 == version && $2 == 24 && /^[0-9]/ { current=1 }
+        $1 == field && /^[0-9]/ { present=1 }
+        END { exit !(current && present) }'
+}
+
+check_prefs() {
+    [[ ! -L prefs ]] || return 1
+    if [[ -e /data/radio.sha256 || -e /data/config.saved || -e prefs ]]; then
+        valid_prefs device 8 2 && valid_prefs channels 2 1 || return 1
+    fi
+    # A factory-new node may have no saved radio config until the first edit.
+    if [[ -e prefs/config.proto || -e /data/config.saved ]]; then
+        valid_prefs config 8 6 || return 1
+    fi
+    if [[ -e prefs/module.proto ]]; then
+        valid_prefs module 8 1 || return 1
+    fi
+}
+
+check_radio() {
+    local serial product
+    if ! read -r serial 2>/dev/null < "$1/serial" || [[ -z "$serial" ]] ||
+       ! read -r product 2>/dev/null < "$1/product" || [[ -z "$product" ]]; then
+        echo "Cannot identify this USB radio. Check factory programming and USB access. Startup paused."
+        return 1
+    fi
+    radio_id=$(printf '%s\0%s' "$product" "$serial" | sha256sum) || return 1
+    radio_id=${radio_id%% *}
+    if [[ -e /data/radio.sha256 && "$(< /data/radio.sha256)" != "$radio_id" ]]; then
+        echo "Different USB radio detected. Reconnect the original radio. Saved settings were left untouched."
+        return 1
+    fi
+    if ! check_prefs; then
+        echo "Missing or invalid saved preferences. Startup paused. Stop the app and restore a known-good backup."
+        return 1
+    fi
+}
+
 pid=""
 stop_node() {
     [[ -n "$pid" ]] || return 0
@@ -131,6 +175,11 @@ monitor_node() {
     fi
     if gateway_ready; then
         if [[ "$ready" != true ]]; then
+            if [[ ! -e /data/radio.sha256 ]]; then
+                printf '%s\n' "$radio_id" > /data/radio.tmp
+                mv /data/radio.tmp /data/radio.sha256
+            fi
+            remember_config
             echo "Meshtastic TCP gateway listening on port 4403."
             ready=true
         fi
@@ -159,13 +208,21 @@ monitor_node() {
     retry_at=$((SECONDS + 10))
 }
 
+remember_config() {
+    if [[ -s prefs/config.proto && ! -e /data/config.saved ]]; then
+        touch /data/config.saved
+    fi
+}
+
 last=initial
 retry_at=0
 while true; do
     scan_usb
+    if [[ -n "$pid" ]]; then remember_config; fi
     if [[ "$last" != "$found" ]]; then
         stop_node
         last="$found"
+        blocked=false
         retry_at=0
         case "$found" in
             "") echo "Waiting for MeshTadpole USB. Attach the antenna before plugging it in." ;;
@@ -183,7 +240,11 @@ while true; do
         retry_at=$((SECONDS + 10))
         echo "meshtasticd exited ($status). Retrying in 10 seconds if still attached."
     fi
-    if [[ -n "$found" && "$found" != multiple && -z "$pid" && $SECONDS -ge $retry_at ]]; then
+    if [[ -n "$found" && "$found" != multiple && -z "$pid" && "$blocked" == false && $SECONDS -ge $retry_at ]]; then
+        if ! check_radio "${found%:*}"; then
+            blocked=true
+            continue
+        fi
         echo "Starting meshtasticd on internal TCP port 4403."
         stdbuf -oL -eL meshtasticd --config=/etc/meshtasticd/config.yaml --fsdir=/data/node &
         pid=$!

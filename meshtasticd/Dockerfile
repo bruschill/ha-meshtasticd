@@ -3,8 +3,8 @@ FROM meshtastic/meshtasticd@sha256:23e92b1331a3a471eaef0c63cbca4365ca40b3111a978
 LABEL org.opencontainers.image.source="https://github.com/bruschill/ha-meshtasticd" \
       org.opencontainers.image.description="Meshtasticd for MeshTadpole on Home Assistant OS"
 
-# Supervisor discovery uses its internal HTTP endpoint.
-RUN apt-get update && apt-get install -y --no-install-recommends curl jq && \
+# curl and jq handle discovery. protoc checks stored preferences before startup.
+RUN apt-get update && apt-get install -y --no-install-recommends curl jq protobuf-compiler && \
     rm -rf /var/lib/apt/lists/*
 
 COPY meshtasticd.yaml /etc/meshtasticd/config.yaml

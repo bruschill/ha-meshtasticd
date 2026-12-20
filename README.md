@@ -4,6 +4,8 @@ Run a USB MeshTadpole on the same Raspberry Pi as Home Assistant OS. This app ru
 
 **Plug in after boot.** Enable **Start on boot**. Confirm the gateway once if your integration supports [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). Otherwise use manual TCP setup. The app waits for the USB stick and restarts the daemon when you reconnect it. Home Assistant may take longer to reconnect. The app keeps its settings when the stick is removed.
 
+**Before upgrading**, [back up the app](meshtasticd/DOCS.md#5-backup-and-recovery) and connect your original radio. From 0.6.0, the app checks the USB product and serial against the first successful startup. Home Assistant briefly stops the radio during app backups.
+
 ## Install from GitHub
 
 [![Add this repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbruschill%2Fha-meshtasticd)
@@ -30,13 +32,13 @@ Use the button above or follow these steps in Home Assistant OS.
 
 ## Development
 
-With Docker and [uv](https://docs.astral.sh/uv/) installed, run from the project root:
+With Docker and [uv](https://docs.astral.sh/uv/) installed, run from the root of a Git clone that includes the 0.5.1 commit:
 
 ```sh
 uv run tests/smoke.py
 ```
 
-The test builds the app, simulates USB insertion, removal, reconnection and multiple adapters, and checks daemon recovery. A temporary HTTP server simulates stale records, redirects, errors and Supervisor restarts. Tests stop the daemon mid-run, remove the listener and reconnect a client without restarting the app. The Meshtastic Python client connects on a random loopback port and verifies that the node identity, region and secondary channel survive container replacement. No USB hardware is attached.
+The test builds the app, simulates USB insertion, removal, reconnection and multiple adapters, and checks daemon recovery. A temporary HTTP server simulates stale records, redirects, errors and Supervisor restarts. Tests stop the daemon mid-run, remove the listener and reconnect a client without restarting the app. The Meshtastic Python client connects on a random loopback port and verifies that the node identity, region and secondary channel survive container replacement. The test builds the actual 0.5.1 source and exercises upgrades, backup copies, rollback and damaged data on temporary directories. This checks the app data, not Supervisor’s backup archive format. No USB hardware is attached.
 
 [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) checks the app manifest and shell scripts, then runs the simulator on native ARM64 and AMD64 runners for pull requests and pushes to main. The [hardware checklist](meshtasticd/DOCS.md) covers the separate Supervisor install, physical Tadpole and radio tests.
 
