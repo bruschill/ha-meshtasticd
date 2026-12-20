@@ -6,6 +6,8 @@ Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This ap
 
 ## Install from GitHub
 
+**Check your integration version.** Integration v0.9.0 uses manual TCP/IP setup. The [discovery](https://github.com/meshtastic/home-assistant/pull/326), [web client](https://github.com/meshtastic/home-assistant/pull/328) and [reconnect](https://github.com/meshtastic/home-assistant/pull/329) changes are tested together in a development integration. Updating the Tadpole app alone does not install those changes.
+
 [![Add this repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbruschill%2Fha-meshtasticd)
 
 1. Add the repository with the button above or paste `https://github.com/bruschill/ha-meshtasticd` into **Settings → Apps → Install app → ⋮ → Repositories**. Install **Meshtasticd for MeshTadpole**.
@@ -27,7 +29,7 @@ Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This ap
 
 ## Development
 
-[Contributing](CONTRIBUTING.md) covers local checks, the 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) tests ARM64 and AMD64 images. The VM tests manual TCP setup on the published integration, then discovery and five simulated USB reconnects on a development build. It checks upgrades, rollback, backup restore, service restarts and reboot. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
+[Contributing](CONTRIBUTING.md) covers local checks, the 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) tests ARM64 and AMD64 images. The VM tests manual TCP setup on the published integration, then discovery and five simulated USB reconnects on a development build. It checks upgrades, rollback, backup restore, service restarts and reboot. Chromium verifies that an administrator can change the region and secondary channel and read them after a reload and USB reconnect. The integration must deny a standard user access to the radio web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
 
 Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change.
 
@@ -37,7 +39,7 @@ The daemon runs with `no_new_privs`. When Linux allows it, the launcher also rem
 
 Keep [Home Assistant’s default AppArmor profile](https://contributors.home-assistant.io/apps/guides/security/#apparmor) until a narrower profile has been tested on Home Assistant OS. A custom profile replaces the default. On a dedicated test host, check audit logs during USB reconnects, preference checks, configuration writes, watchdog recovery, Supervisor discovery and backup restores. Test enforcement before shipping a profile. Docker Desktop cannot verify these host rules.
 
-The runtime uses signed Wolfi packages and the minimal curl library for Supervisor discovery. The Dockerfile sets minimum versions for curl and glibc. It rebuilds Orcania, Yder and Ulfius from Debian’s signed source repositories so Ulfius uses the same curl library as the launcher. The app uses Debian’s `protoc` to check saved settings on CPUs such as the Raspberry Pi 4. The decoder, its two libraries, libgpiod and libi2c retain their package records under `/var/lib/dpkg/status.d`. Check the license notices under `/usr/share/doc`. Scanners may miss libraries outside the main package database.
+The runtime uses signed Wolfi packages and the minimal curl library for Supervisor discovery. The Dockerfile sets minimum versions for curl and glibc. It rebuilds Orcania, Yder and Ulfius from Debian’s signed source repositories so Ulfius uses the same curl library as the launcher. The app uses Debian’s `protoc` to check saved settings on CPUs such as the Raspberry Pi 4. The decoder, its two libraries, libgpiod and libi2c retain their package records under `/var/lib/dpkg/status.d`. The runtime stores the dependency notices under `/usr/share/doc` and their referenced license texts under `/usr/share/common-licenses`. Scanners may miss libraries outside the main package database.
 
 For glibc 2.44-r38, the [Wolfi recipe](https://github.com/wolfi-dev/os/blob/50d938dfe0aeb0e90d016c88f772262eb5b5d020/glibc-2.44.yaml) uses [the GNU 2.44 branch at ee48e27](https://sourceware.org/git/?p=glibc.git;a=shortlog;h=ee48e27846ae649d15d995b2acd74449ee697138). That revision includes the fixes for [CVE-2026-145112](https://sourceware.org/git/?p=glibc.git;a=commit;h=7a7432bf063144d8b581fb62b64bbb13daa12ddd) and [CVE-2026-146837](https://sourceware.org/git/?p=glibc.git;a=commit;h=cea36da5af2b359541efc2401dc256b8458af2ef). Verify the installed package revision if a scanner still flags either ID.
 

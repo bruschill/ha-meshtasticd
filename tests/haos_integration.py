@@ -82,6 +82,11 @@ class Core:
         })
 
     def rpc(self, command, **args):
+        reply = self.rpc_reply(command, **args)
+        assert reply["success"], command
+        return reply["result"]
+
+    def rpc_reply(self, command, **args):
         url = self.url.replace("http:", "ws:") + "/api/websocket"
         with closing(websocket.create_connection(url, suppress_origin=True, timeout=15,
                                                  http_no_proxy=["127.0.0.1"])) as ws:
@@ -90,9 +95,7 @@ class Core:
             ws.send(json.dumps({"type": "auth", "access_token": token}))
             assert json.loads(ws.recv())["type"] == "auth_ok"
             ws.send(json.dumps({"id": 1, "type": command, **args}))
-            reply = json.loads(ws.recv())
-            assert reply["success"], command
-            return reply["result"]
+            return json.loads(ws.recv())
 
     def flows(self):
         return [f for f in self.rpc("config_entries/flow/progress") if f["handler"] == "meshtastic"]
@@ -146,7 +149,7 @@ class Core:
             return entry["entry_id"], gateway["entity_id"]
         return None
 
-    def check_web(self, entity, node, *, bundle=None):
+    def check_web(self, entity, node, *, bundle=None, region=config_pb2.Config.LoRaConfig.US, channel="Test"):
         link = self.rpc("meshtastic/web_client/open", entity_id=entity)["url"]
         assert link.startswith("/meshtastic/web/index.html?")
         # Use only the browser grant, never the administrator's bearer token.
@@ -162,12 +165,12 @@ class Core:
                     assert asset.status_code == 200 and hashlib.sha256(asset.content).hexdigest() == digest
                 path, = parse_qs(urlsplit(link).query)["path"]
                 assert path.startswith("/meshtastic/web/")
-                check_config(browser, self.url + path + "/api/v1/", node)
+                check_config(browser, self.url + path + "/api/v1/", node, region, channel)
             except requests.RequestException:
                 raise RuntimeError("Web client request failed") from None
 
 
-def check_config(browser, api, node):
+def check_config(browser, api, node, region, channel):
     request_id = secrets.randbelow(2**31 - 1) + 1
     payload = mesh_pb2.ToRadio(want_config_id=request_id).SerializeToString()
     result = browser.put(api + "toradio", data=payload, timeout=15, allow_redirects=False,
@@ -183,11 +186,11 @@ def check_config(browser, api, node):
             assert msg.my_info.my_node_num == node
             seen.add("node")
         if msg.config.HasField("lora"):
-            assert msg.config.lora.region == config_pb2.Config.LoRaConfig.US
+            assert msg.config.lora.region == region
             seen.add("region")
         if msg.channel.index == 1:
             assert msg.channel.role == channel_pb2.Channel.SECONDARY
-            assert msg.channel.settings.name == "Test" and msg.channel.settings.psk == bytes(range(16))
+            assert msg.channel.settings.name == channel and msg.channel.settings.psk == bytes(range(16))
             seen.add("channel")
         if msg.config_complete_id == request_id:
             assert seen == {"node", "region", "channel"}, seen
@@ -195,7 +198,7 @@ def check_config(browser, api, node):
     raise TimeoutError("Web client configuration")
 
 
-def test_integration(g, node, container, wait):
+def test_integration(g, node, container, wait, *, browser=False):
     def connected():
         # The gateway entity can still say Connected during a reconnect.
         # Inspect the socket without opening a second radio connection.
@@ -249,9 +252,11 @@ def test_integration(g, node, container, wait):
             "index-BW0eFjtC.js", "2ce4be32934a338ddea7c9767413d68636fe5ca016f76adab9aad24ddd1bce40",
         ))
         print("PASS: Supervisor discovery, setup, Web 2.8.2 bundle and radio configuration")
-        core.request("/api/services/logger/set_level", json={
-            "custom_components.meshtastic.aiomeshtastic.MeshInterface": "debug",
-        })
+
+        def track_reconnects():
+            core.request("/api/services/logger/set_level", json={
+                "custom_components.meshtastic.aiomeshtastic.MeshInterface": "debug",
+            })
 
         def verify_recovery(event):
             wait(connected, "gateway TCP connection")
@@ -260,6 +265,7 @@ def test_integration(g, node, container, wait):
             assert not core.flows() and len(g.discovery()) == 1
             print(f"PASS: {event}, same gateway and web client, no duplicate card")
 
+        track_reconnects()
         for attempt in range(1, 6):
             reconnect(20 if attempt == 5 else 0)
             verify_recovery(f"USB reconnect {attempt}")
@@ -281,3 +287,11 @@ def test_integration(g, node, container, wait):
         wait(lambda: g.run(started, optional=True) not in ("", previous) and g.ready(),
              "new Supervisor startup", 240)
         verify_recovery("Supervisor restart")
+
+        if browser:
+            from haos_browser import check_browser
+
+            track_reconnects()  # Core restarted and cleared the temporary log level.
+            check_browser(g, core, node, gateway, reconnect)
+            assert wait(core.gateway, "gateway after browser setup") == gateway
+            assert not core.flows() and len(g.discovery()) == 1

@@ -11,7 +11,7 @@ Use this checklist on a `test/**` branch. Record the candidate commit, test date
 
 ## 2. Verify stability, recovery and upgrades
 
-- [ ] Complete the [48-hour Pi test](CONTRIBUTING.md#48-hour-pi-stability-test). Account for gaps and planned cold backups. Investigate unexplained restarts, USB faults, discovery failures or memory growth. Label results from an older build as baseline evidence.
+- [ ] Review the [Pi stability results](CONTRIBUTING.md#48-hour-pi-stability-test). Record the approved duration, build and sample count. The shortened six-hour run on 0.9.2 covers that baseline only. Account for gaps and planned cold backups. Investigate unexplained restarts, USB faults, discovery failures or memory growth. Label results from an older build as baseline evidence.
 - [ ] Outside the stability window, run the [physical checks](meshtasticd/DOCS.md#4-verify-on-the-pi). Test a quick unplug and a longer disconnect, app restart, Core restart, Supervisor restart and host reboot. Check that the same node and gateway return each time.
 - [ ] Exchange private secondary-channel messages and encrypted direct messages in both directions with a second radio. Confirm receipt on both devices. Keep channel keys and message text out of the report.
 - [ ] On an isolated host, back up the previous supported version, upgrade in place and verify the same identity, owner, region, channels and telemetry settings. Exercise [restore and rollback](meshtasticd/DOCS.md#restore-or-roll-back). Keep other copies of that identity offline.
@@ -21,7 +21,7 @@ Use this checklist on a `test/**` branch. Record the candidate commit, test date
 - [ ] Review the [app manifest](meshtasticd/config.yaml), [Dockerfile](meshtasticd/Dockerfile), pinned daemon digest, USB profiles, runtime permissions and dependency notices. Review distribution terms for the daemon and libraries, including how to provide matching source with prebuilt images. Record the maintainer’s license decision separately.
 - [ ] Update the app version and [changelog](meshtasticd/CHANGELOG.md) on the candidate branch. Include backup instructions, compatibility, known limitations and rollback steps. Keep the version in the source manifest consistent with the proposed tag.
 - [ ] Run the [local checks and disposable VM suite](CONTRIBUTING.md#local-checks). Review the complete change and resolve outstanding findings. Verify that the final candidate passes [GitHub Actions](.github/workflows/images.yml) on ARM64, AMD64 and Linux HA OS. Review both image scans, any exceptions and the Pi 4 compatibility check.
-- [ ] Check that CI uses the intended integration revision. A pinned development commit cannot establish what users receive from Marketplace or HACS.
+- [ ] Run the [Chromium checks](CONTRIBUTING.md#run-the-browser-checks) with the simulated profile and verify that administrator access, standard-user denial, edits and recovery pass. Check that CI uses the intended integration revision. A pinned development commit cannot establish what users receive from Marketplace or HACS.
 
 ## 4. Choose how Home Assistant installs the app
 
@@ -40,6 +40,12 @@ Use this checklist on a `test/**` branch. Record the candidate commit, test date
   ```
 
 - [ ] Only after both pulls pass, add `image: ghcr.io/bruschill/ha-meshtasticd` to the candidate manifest. Keep the same version. Verify the manifest change separately, repeat CI and test a clean install and upgrade using the published image. Record the image digest and both commits.
+
+### Verify the exact artifacts
+
+Before publishing, save a software bill of materials for each tested image. Record the image ID, platform, base image digest and build revision. A package scanner can miss the daemon, rebuilt Orcania, Yder and Ulfius libraries, USB helper and launcher. Record those six components separately. Check the notices in `/usr/share/doc`, every referenced file under `/usr/share/common-licenses` and the matching source materials. Rebuilds can resolve different package versions. Use the images from the actual release run for the final inventories.
+
+A loopback registry can rehearse anonymous downloads without a GitHub upload. Check that the returned index lists exactly ARM64 and AMD64, that the downloaded configurations match the tested image IDs, and that the daemon and decoder start on both platforms. Keep the public registry checks above open until they pass on the actual release.
 
 ## 5. Release and monitor
 

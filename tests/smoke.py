@@ -540,6 +540,11 @@ def main():
             test -s /usr/share/doc/$pkg/copyright
             cat /usr/share/doc/$pkg/version
         done
+        # Debian copyright files reference license texts outside their own packages.
+        refs=$(grep -hoE '/usr/share/common-licenses/[-A-Za-z0-9.]+[A-Za-z0-9]' /usr/share/doc/*/copyright)
+        for license in $refs; do
+            test -s "$license" || { echo "Missing license text: $license"; exit 1; }
+        done
         apk info -v | grep -E '^(glibc-[0-9]+[.][0-9]+-|libcurl-minimal-)'
     """)
     print(runtime.stdout.strip())

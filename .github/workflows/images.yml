@@ -37,8 +37,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf mtools acl
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-      - name: Test app lifecycle, integration discovery and web client reconnect
-        run: uv run tests/haos.py
+      - name: Install the browser for the isolated web client test
+        run: uvx --from playwright==1.61.0 playwright install --with-deps --only-shell chromium
+      - name: Test app lifecycle, discovery, web client settings and USB recovery
+        run: uv run --with playwright==1.61.0 tests/haos.py --browser
 
   release:
     if: >-

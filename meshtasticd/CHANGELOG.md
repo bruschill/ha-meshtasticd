@@ -1,3 +1,10 @@
+# 1.0.0-rc.2
+
+- Bundle the five license texts referenced by the Debian copyright files and check that those references resolve in both images.
+- Test administrator and standard user access in an isolated Home Assistant OS guest. Use Chromium to change the simulated region and secondary channel, reload and reconnect USB, then verify the original channel key through the integration.
+- Keep the 0.9.2 radio software, USB behavior, permissions and source build. Back up the app and its data first. Keep the original stick attached with its antenna. To roll back, stop the app and restore the pre-update backup.
+- Automatic discovery and the newer web client require separate integration updates. For integration v0.9.0, use [manual TCP setup](DOCS.md#2-connect-home-assistant).
+
 # 1.0.0-rc.1
 
 - This source-built test candidate keeps the 0.9.2 radio software and USB behavior. It includes the daemon’s GPLv3 license text and adds installation, recovery and release checks. No registry download is required.

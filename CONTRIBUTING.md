@@ -19,9 +19,11 @@ For USB changes, describe the tested hardware and follow the [Pi checklist](mesh
 
 ## 48-hour Pi stability test
 
+The standard plan covers 48 hours. For a shorter run, record the agreed duration and use one sample per minute plus the starting sample. Six hours gives 361 samples. State the actual coverage in release notes.
+
 Use the installed app with one radio, the integration connected and the host port closed. Record the app, Core and HAOS versions and the start and end times in UTC. Leave the integration in control of the radio. Opening a second TCP client can disconnect it.
 
-- Take one sample per minute, including the start and end. Expect 2,881 samples. Track app state, CPU, memory, network totals and changes in counts of daemon starts, USB events and failed announcements. Keep credentials, raw logs and device identifiers out of the report.
+- Take one sample per minute, including the start and end. Expect 2,881 samples for 48 hours. Track app state, CPU, memory, network totals and changes in counts of daemon starts, USB events and failed announcements. Keep credentials, raw logs and device identifiers out of the report.
 - Use the first sample as the baseline. Report gaps, counter resets and log rotation separately. Compare restarts with scheduled cold backups. A missing sample is an unknown interval.
 - Report unexplained restarts, repeated USB errors, discovery failures and sustained memory growth. Verify the original gateway is still connected at the end. Network totals alone cannot confirm radio message delivery.
 - Run the [physical recovery and message checks](meshtasticd/DOCS.md#4-verify-on-the-pi) outside this window.
@@ -52,7 +54,18 @@ The last stage creates a temporary owner and tests two integration installations
 1. **Published integration.** Verify the [v0.9.0 release archive](https://github.com/meshtastic/home-assistant/releases/tag/v0.9.0) by SHA-256. Install it directly, add the gateway via manual TCP/IP, check the Web 2.7.2 script and read the settings. Remove only this temporary entry and wait for the connection to close.
 2. **Proposed changes.** Install [the reconnect fix from #329](https://github.com/meshtastic/home-assistant/commit/1713e27edcf9b3a62afcbeccd1a80e9dbd94d1fc) with [the web client from #328](https://github.com/meshtastic/home-assistant/commit/e3a5c0971911ce1639bf5a7fb255b066ca0f6a17). Confirm the Supervisor discovery card, select the simulated radio, enable the web client and leave the TCP proxy off. Verify the Web 2.8.2 script and read the node, region and test channel. Repeat the read after four short USB disconnects, a 20-second disconnect and separate app, Core and Supervisor restarts. Each recovery must return the original gateway and entry with no duplicate prompt.
 
-The test checks delivered script bytes and the shared web API. Browser rendering, message acknowledgements, physical traffic and an actual Marketplace or HACS installation need separate checks.
+### Run the browser checks
+
+GitHub Actions also exercises the bundled Web 2.8.2 client in headless Chromium. For the same run locally, use the following commands instead of the basic VM command. On Linux, add `--with-deps` to the browser install if browser libraries are missing.
+
+```sh
+uvx --from playwright==1.61.0 playwright install --only-shell chromium
+uv run --with playwright==1.61.0 tests/haos.py --browser
+```
+
+The test creates a temporary standard user in the disposable guest and checks that the integration refuses to issue a web client grant. An administrator then opens the web client with a fresh grant. Chromium is limited to the guest origin. After confirming the simulated profile, the test changes the region and the secondary channel name, saves, reloads, simulates USB removal and opens a new session. An independent read checks the region, name and original test key. Never run these edits on real hardware.
+
+The basic run still checks both delivered scripts and the shared web API. Neither run verifies over-the-air delivery, acknowledgements or a Marketplace or HACS installation.
 
 For a physical USB test on Apple silicon, see the [Mac test instructions and hardware report](tests/macos/README.md). The optional QEMU patch is confined to the test VM.
 

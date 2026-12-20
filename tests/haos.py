@@ -3,6 +3,7 @@
 # dependencies = ["meshtastic==2.7.11", "pyyaml==6.0.3", "requests==2.34.2", "websocket-client==1.9.2"]
 # ///
 """Exercise a disposable HAOS guest. Never takes a host, token, or existing VM."""
+import argparse
 import hashlib
 import io
 import json
@@ -155,7 +156,7 @@ RUN mkdir -p /sim/usb/radio && cd /sim/usb/radio && echo 1a86 > idVendor && echo
             yield client
 
 
-def exercise(g):
+def exercise(g, *, browser=False):
     version = yaml.safe_load((APP / "config.yaml").read_text())["version"]
     g.deploy()
     g.app("install")
@@ -271,10 +272,10 @@ def exercise(g):
     from haos_integration import test_integration
 
     # From here on the integration owns the only TCP connection.
-    test_integration(g, node, CONTAINER, wait)
+    test_integration(g, node, CONTAINER, wait, browser=browser)
 
 
-def main():
+def main(*, browser=False):
     board, digest = DISKS[platform.system(), platform.machine()]
     image = f"haos_{board}-18.4.qcow2.xz"
     with tempfile.TemporaryDirectory(prefix="tadpole-haos-") as tmp:
@@ -309,11 +310,13 @@ def main():
                 g.run("ha store add " + REPO)
                 assert any(a["slug"] == "23305127_meshtasticd" for a in g.api("store")["addons"])
                 print("PASS: GitHub repository recognized by the app store")
-                exercise(g)
+                exercise(g, browser=browser)
             finally:
                 vm.terminate()
                 vm.wait(timeout=30)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--browser", action="store_true", help="also exercise the Web 2.8.2 UI in Chromium")
+    main(browser=parser.parse_args().browser)

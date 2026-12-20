@@ -8,6 +8,8 @@ You’ll need an administrator account, 64-bit Home Assistant OS on a Raspberry 
 
 **Switching from a local copy?** A local copy and a repository installation have separate settings and keys. Back up and stop the local copy before starting the repository copy. Keep the stopped copy until you verify the replacement.
 
+**Which version do I install?** Home Assistant reads the app from the repository’s default branch. A branch named `test/...` is for isolated testing. The integration has its own release number. If you already run the app, check both versions before changing the installation.
+
 ## 1. Install from the app store
 
 1. Open **Settings → Apps → Install app → ⋮ → Repositories**.
@@ -15,6 +17,8 @@ You’ll need an administrator account, 64-bit Home Assistant OS on a Raspberry 
 3. Close the dialog. Under **MeshTadpole for Home Assistant**, open **Meshtasticd for MeshTadpole** and select **Install**. Allow extra time for the first installation when Home Assistant builds the app from source.
 4. Leave the network host port blank and protection mode on. Enable **Start on boot** and select **Start**. Open **Log**. With the stick disconnected, expect `Waiting for MeshTadpole USB`.
 5. Attach the antenna, then plug the stick into the host. Look for `CH341 SPI device detected`, a radio product and finally `Meshtastic TCP gateway listening on port 4403`. The last message means you can connect the integration.
+
+The first install builds the app on the host. If installation fails before you see a log, check free disk space and the Supervisor log for build or download errors. Confirm that the host runs 64-bit Home Assistant OS and that it can reach the package registries. Leave the app’s port blank during troubleshooting.
 
 Some factory sticks report **MESHTOAD** and load the **MeshToad E22** profile. This is expected. Leave the factory programming intact. If the gateway never starts, see [Troubleshooting](#troubleshooting).
 
@@ -56,7 +60,7 @@ Use the web client from [step 2](#finish-setup). Set the region first, then eith
 
 If your integration offers **Mesh Chat → Channel management from the chat**, you can also edit individual channels in the chat's channel details. Leave this optional setting off unless you want chat users to be able to change the radio's channels.
 
-After saving, wait for the gateway to reconnect. Reopen the web client and verify that the region, preset and channel names persisted. Save a [backup](#5-backup-and-recovery). The settings and keys live in the app’s data on the host.
+In Web 2.8.2, select **Save changes** and wait for **Saved**. The radio software may restart. Reopen the web client from the sidebar, check the region and preset under **LoRa**, and select the edited slot under **Channels** to confirm its name and role. If a change is missing, check the app log before trying again. Save a [backup](#5-backup-and-recovery). The settings and keys live in the app’s data on the host.
 
 ## 4. Verify on the Pi
 
@@ -88,9 +92,11 @@ From 0.6.0, Supervisor stops the app during backups so the files stay consistent
 
 ### Restore or roll back
 
-1. Stop the app. Keep the existing integration and the original backup. If you need to preserve the current state, make a separate backup before restoring.
-2. Under **Settings → System → Backups**, select the known-good backup and restore the Tadpole app and its data. Use a backup from before the update to roll back. Check the restored version and disable automatic app updates during a rollback. Restoring data replaces newer settings.
-3. Use the original stick. Keep any other copy of this node offline. Start the app, verify the node ID, region and channels, and exchange a message on a private test channel. Re-enable automatic updates when ready.
+1. Keep the existing integration and the original backup. Make a separate backup of the current state if needed. Disable automatic updates for the app during rollback, then stop the app.
+2. Under **Settings → System → Backups**, select the known-good backup and restore the Tadpole app and its data. Use a backup from before the update to roll back. Check the version on the **Info** tab before starting the app. Restoring data replaces newer settings. If the version is wrong or the restore fails, leave the app stopped, preserve both backups and review the Supervisor log.
+3. Use the original stick. Keep any other copy of this node offline. Start the app, verify the node ID, region and channels, and exchange a message on a private test channel. Restore your previous automatic update preference when ready.
+
+An app backup covers the radio data. The integration and its bundled web client are installed separately. Restoring the app will not roll back a HACS update or restore a browser’s local message history. Back up Home Assistant separately before changing the integration.
 
 The app stores a fingerprint of the USB product and serial in app data. From 0.9.1, if the first start stops after writing preferences, reconnect the same stick to finish setup. A failed start that saved no preferences leaves a new node free to use another stick. Duplicate USB identifiers cannot distinguish two physical devices. If the original radio fails, keep the backup and set up a replacement with separate, fresh app data. Do not delete the original data to bypass the check.
 
@@ -152,10 +158,12 @@ The radio’s TCP interface grants control without a login. Keep the host port b
 | Symptom | What to check |
 | --- | --- |
 | The sidebar item is missing | Confirm **Enable Web Client** is on for this gateway. Sign in as an administrator and reload Home Assistant. |
+| The client opens with missing labels or mixed languages after an update | Close older tabs. Open a new link from Home Assistant and hard-refresh once. Avoid clearing site data if you need the browser’s stored conversations. |
+| Older conversations are absent after a Web 2.8.2 upgrade | Web 2.8.2 uses a separate local message history. Check the original browser profile. The app backup contains no browser history. |
 | An old web client link fails | Open **Meshtastic → Open** again. The link expires and a Home Assistant restart invalidates it. |
 | The web client stalls after reconnecting | Wait for the gateway to reload its settings, then reopen the client from the sidebar. Close any separate client using port `4403`. |
 | Connected but no messages | With both antennas attached, check the region, modem preset and actual frequency slot on both radios. Compare the channel name and key privately. Test at short range. |
-| The sender still shows a pending acknowledgement | Check the receiving radio before resending. A missing receipt alone cannot tell you whether a message arrived. Track [the web client update](https://github.com/meshtastic/home-assistant/pull/328) for the delivery indicator fix. |
+| The sender still shows a pending acknowledgement | Check the receiving radio before resending. A missing receipt alone cannot tell you whether a message arrived. Pending statuses saved before an update can remain pending. Track [the web client update](https://github.com/meshtastic/home-assistant/pull/328) for the delivery indicator fix. |
 | Channel messages work but direct messages fail | Check that each radio knows the other node and its [public key](https://meshtastic.org/docs/overview/encryption/). Test each direction separately. An [upstream firmware report](https://github.com/meshtastic/firmware/issues/12260) covers outgoing direct messages on a simulated Linux node. |
 
 ### Report a problem

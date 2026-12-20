@@ -58,7 +58,9 @@ LABEL org.opencontainers.image.source="https://github.com/bruschill/ha-meshtasti
 COPY --from=sources /radio/ /
 COPY --from=libraries /radio/ /
 COPY --from=base /usr/bin/meshtasticd /usr/bin/
-COPY --from=base /usr/share/common-licenses/GPL-3 /usr/share/doc/meshtasticd/LICENSE
+# Debian copyright notices refer to the full texts at these paths.
+COPY --from=base /usr/share/common-licenses/Apache-2.0 /usr/share/common-licenses/CC0-1.0 /usr/share/common-licenses/GPL-2 /usr/share/common-licenses/GPL-3 /usr/share/common-licenses/LGPL-2.1 /usr/share/common-licenses/
+RUN mkdir -p /usr/share/doc/meshtasticd && ln -s ../../common-licenses/GPL-3 /usr/share/doc/meshtasticd/LICENSE
 COPY --from=base /etc/meshtasticd/ /etc/meshtasticd/
 COPY meshtasticd.yaml /etc/meshtasticd/config.yaml
 COPY --from=probe /tadpole-product /usr/local/bin/
