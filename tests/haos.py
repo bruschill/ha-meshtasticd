@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["meshtastic==2.7.11", "pyyaml==6.0.3"]
+# dependencies = ["meshtastic==2.7.11", "pyyaml==6.0.3", "requests==2.34.2", "websocket-client==1.9.2"]
 # ///
 """Exercise a disposable HAOS guest. Never takes a host, token, or existing VM."""
 import hashlib
@@ -20,13 +20,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
-
+from haos_integration import test_integration
 from smoke import APP, configure_test_radio, connect, verify_settings
 
 V070 = "196b91b4bf5d1c3e6555c2e0953630ddfc7b4cf9"
 V080 = "11ac81eda28188936790579699298db9e9ab627e"
 V090 = "f3cfbf80ccc8a825472e7d1f6245962d05926833"
 V091 = "8b55b4a89a19e7c41dc327051997821f82ad92c2"
+V092 = "b31aefddf2de0523f1ae465d81af8b815ef08ccc"
 SLUG = "local_meshtasticd"
 APP_DIR = "/mnt/data/supervisor/apps/local/meshtasticd"
 DATA = f"/mnt/data/supervisor/apps/data/{SLUG}"
@@ -63,7 +64,7 @@ class Guest:
 
     def run(self, command, payload=b"", *, optional=False):
         result = subprocess.run([*self.ssh, command], input=payload, cwd=self.directory,
-                                capture_output=True, timeout=660)
+                                capture_output=True, timeout=660, check=False)
         if result.returncode:
             if optional:
                 return ""
@@ -72,10 +73,11 @@ class Guest:
 
     def ready(self):
         info = self.run("ha info --raw-json", optional=True)
-        if info and (status := json.loads(info).get("data")):
-            if status["state"] == "running" and status["homeassistant"] != "landingpage":
-                if self.run("docker exec homeassistant test -S /run/supervisor/api/supervisor.sock && echo ok", optional=True):
-                    return status
+        status = info and json.loads(info).get("data")
+        if not status or status["state"] != "running" or status["homeassistant"] == "landingpage":
+            return None
+        if self.run("docker exec homeassistant test -S /run/supervisor/api/supervisor.sock && echo ok", optional=True):
+            return status
         return None
 
     def api(self, path, body=None):
@@ -92,7 +94,7 @@ class Guest:
     def app(self, action, body=None):
         return self.api(f"addons/{SLUG}/{action}", None if action == "info" else body or {})
 
-    def deploy(self, *, revision=None, simulate=False):
+    def deploy(self, *, revision=None, simulate=False, test_version=None):
         # Keep local edits to tracked files. Never send ignored files or
         # untracked backups to the VM. Each version gets a clean build directory.
         if revision:
@@ -107,6 +109,10 @@ class Guest:
                         archive.add(path, arcname=name)
             files = stream.getvalue()
         self.run(f"rm -rf {APP_DIR} && mkdir -p {APP_DIR} && cd {APP_DIR} && tar -xf -", files)
+        if test_version:
+            manifest = yaml.safe_load(self.run(f"cat {APP_DIR}/config.yaml"))
+            manifest["version"] = test_version
+            self.run(f"cat > {APP_DIR}/config.yaml", yaml.safe_dump(manifest).encode())
         if simulate:
             profile = yaml.safe_load(self.run(f"cat {APP_DIR}/meshtasticd.yaml"))
             profile["Lora"]["Module"] = "sim"
@@ -129,22 +135,25 @@ RUN mkdir -p /sim/usb/radio && cd /sim/usb/radio && echo 1a86 > idVendor && echo
         )
 
     @contextmanager
-    def client(self):
+    def tunnel(self, address, remote_port):
         local = port()
-        address = self.app("info")["ip_address"]
         # Wait for SSH to bind the local port before the single radio client
         # connects. A second TCP connection for probing can evict that client.
         command = [*self.ssh[:-1], "-o", "ExitOnForwardFailure=yes", "-T",
-                   "-L", f"127.0.0.1:{local}:{address}:4403", self.ssh[-1], "echo ready; read -r done"]
+                   "-L", f"127.0.0.1:{local}:{address}:{remote_port}", self.ssh[-1], "echo ready; read -r done"]
         with subprocess.Popen(command, cwd=self.directory, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as tunnel:
             try:
                 if not select.select([tunnel.stdout], [], [], 15)[0] or tunnel.stdout.readline() != b"ready\n":
-                    raise RuntimeError("SSH could not open the radio tunnel")
-                with connect(local) as client:
-                    yield client
+                    raise RuntimeError("SSH could not open the guest tunnel")
+                yield local
             finally:
                 tunnel.terminate()
+
+    @contextmanager
+    def client(self):
+        with self.tunnel(self.app("info")["ip_address"], 4403) as local, connect(local) as client:
+            yield client
 
 
 def exercise(g):
@@ -182,7 +191,7 @@ def exercise(g):
     with g.client() as client:
         public = verify_settings(client, node)
     g.app("stop")
-    for revision, expected in [(V080, "0.8.0"), (V090, "0.9.0"), (V091, "0.9.1")]:
+    for revision, expected in [(V080, "0.8.0"), (V090, "0.9.0"), (V091, "0.9.1"), (V092, "0.9.2")]:
         g.deploy(revision=revision, simulate=True)
         g.app("update")
         g.app("start")
@@ -192,11 +201,13 @@ def exercise(g):
             assert verify_settings(client, node) == public
         g.app("stop")
         print(f"PASS: upgrade to {expected} preserves identity and settings")
-    g.deploy(simulate=True)
+    # Supervisor needs a distinct version even on a tests-only branch.
+    test_version = "0.9.4-dev" if version == "0.9.2" else None
+    g.deploy(simulate=True, test_version=test_version)
     g.app("update")
     g.app("options", {"options": {"log_level": "debug"}})
     g.app("start")
-    assert g.app("info")["version"] == version
+    assert g.app("info")["version"] == (test_version or version)
 
     def verify():
         wait(lambda: "Announced Meshtastic gateway" in g.logs(), "Supervisor announcement")
@@ -208,7 +219,7 @@ def exercise(g):
         assert records[0]["config"] == {"port": 4403}
 
     verify()
-    print("PASS: 0.9.1 upgrade preserves identity, region, owner, channel, key and telemetry")
+    print("PASS: upgrade from 0.9.2 preserves identity, region, owner, channel, key and telemetry")
     g.run(f"docker exec {CONTAINER} mv /sim/usb/radio /sim/offline")
     wait(lambda: "Waiting for MeshTadpole" in g.logs(), "USB removal")
     g.run(f"docker exec {CONTAINER} mv /sim/offline /sim/usb/radio")
@@ -243,6 +254,9 @@ def exercise(g):
     wait(rebooted, "HAOS reboot", 360)
     verify()
     print("PASS: automatic startup, settings and discovery after a guest reboot")
+
+    # From here on the integration owns the only TCP connection.
+    test_integration(g, node, CONTAINER, wait)
 
 
 def main():

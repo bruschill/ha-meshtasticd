@@ -17,6 +17,15 @@ The ARM64 CI job also traces a synthetic settings check under QEMU. Its Cortex-A
 
 For USB changes, describe the tested hardware and follow the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi). Distinguish simulator results from physical tests. Never attach raw logs, channel links, private keys, device identifiers, tokens or backups.
 
+## 48-hour Pi stability test
+
+Use the installed app with one radio, the integration connected and the host port closed. Record the app, Core and HAOS versions and the start and end times in UTC. Leave the integration in control of the radio. Opening a second TCP client can disconnect it.
+
+- Take one sample per minute, including the start and end. Expect 2,881 samples. Track app state, CPU, memory, network totals and changes in counts of daemon starts, USB events and failed announcements. Keep credentials, raw logs and device identifiers out of the report.
+- Use the first sample as the baseline. Report gaps, counter resets and log rotation separately. Compare restarts with scheduled cold backups. A missing sample is an unknown interval.
+- Report unexplained restarts, repeated USB errors, discovery failures and sustained memory growth. Verify the original gateway is still connected at the end. Network totals alone cannot confirm radio message delivery.
+- Run the [physical recovery and message checks](meshtasticd/DOCS.md#4-verify-on-the-pi) outside this window.
+
 ## Home Assistant OS tests
 
 From a full Git checkout, run the following commands on Apple silicon with Homebrew and uv.
@@ -30,13 +39,15 @@ On Ubuntu 24.04 x86-64, install `qemu-system-x86`, `qemu-utils`, `ovmf`, `mtools
 
 Allow two virtual CPUs, 4 GiB of guest RAM and at least 12 GiB of free space. The runner downloads a [HAOS 18.4 disk](https://github.com/home-assistant/operating-system/releases/tag/18.4) for the host architecture, checks its SHA-256 digest and boots a temporary copy. Core and Supervisor download during setup, so internet access is required. When updating HAOS, check both disk hashes against the official release.
 
-The VM uses QEMU user networking with outbound access. SSH and the temporary radio tunnel listen only on localhost. It has no host folder sharing, physical USB passthrough or access to production settings. A temporary [CONFIG disk](https://contributors.home-assistant.io/os/operating-system/debugging/#ssh-on-port-22222) installs a new SSH key. The runner stops QEMU and discards the test directory on normal exit or a test failure. It accepts no address or login for another installation.
+The VM uses QEMU user networking with outbound access. SSH and the temporary radio and Core tunnels listen only on localhost. It has no host folder sharing, physical USB passthrough or access to production settings. A temporary [CONFIG disk](https://contributors.home-assistant.io/os/operating-system/debugging/#ssh-on-port-22222) installs a new SSH key. The runner stops QEMU and discards the test directory on normal exit or a test failure. It accepts no address or login for another installation.
 
 The VM receives only Git-tracked app files with your local edits. Stage new app files with Git before testing them. Each version gets a clean build directory.
 
-The suite checks that Supervisor recognizes the public repository. It installs the local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. In a second installation, the guest uses a simulated USB device and radio profile. The test upgrades the original 0.7.0 source through 0.8.0, 0.9.0 and 0.9.1 to the candidate, checks one Supervisor discovery record across reconnects, takes an app backup, damages the guest’s channel file and restores it. It verifies the identity, region, channel, key and telemetry interval after a guest reboot.
+The suite checks that Supervisor recognizes the public repository. It installs the local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. In a second installation, the guest uses a simulated USB device and radio profile. The test upgrades the original 0.7.0 source through 0.8.0, 0.9.0, 0.9.1 and 0.9.2 to the candidate, checks one Supervisor discovery record across reconnects, takes an app backup, damages the guest’s channel file and restores it. It verifies the identity, region, channel, key and telemetry interval after a guest reboot.
 
-This tests the app’s side of discovery. Follow the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi) to verify physical radio traffic and the integration’s discovery prompt on a supported release.
+When the checkout is still at 0.9.2, only the simulated candidate gets the temporary version `0.9.4-dev` so Supervisor accepts the update.
+
+The last stage installs the [upstream integration with Supervisor discovery](https://github.com/meshtastic/home-assistant/commit/d9347e1180ccee0eea78024f14cc271a2e60e4ec) and creates a temporary owner in the guest. It confirms the discovery prompt through Core’s API, selects the simulated node, enables the web client and leaves the TCP proxy off. It checks the web page and reads the node, region and test channel through the shared web client API before and after two simulated USB reconnects. The same gateway and entry must return without a duplicate prompt. This does not exercise browser rendering or over-the-air traffic.
 
 For a physical USB test on Apple silicon, see the [Mac test instructions and hardware report](tests/macos/README.md). The optional QEMU patch is confined to the test VM.
 
