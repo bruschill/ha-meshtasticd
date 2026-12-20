@@ -163,7 +163,12 @@ def test_integration(g, node, container, wait):
         return any(row[1].endswith(f":{4403:04X}") and row[3] == "01"
                    for row in map(str.split, sockets.splitlines()) if len(row) >= 4)
 
+    def completed_reconnects():
+        # Count only the pinned integration's completion event inside the VM.
+        return int(g.run("docker logs homeassistant 2>&1 | grep -c 'Reconnect finished' || true"))
+
     def reconnect():
+        completed = completed_reconnects()
         removals = g.logs().count("Waiting for MeshTadpole")
         g.run(f"docker exec {container} mv /sim/usb/radio /sim/offline")
         wait(lambda: g.logs().count("Waiting for MeshTadpole") > removals and not connected(),
@@ -172,6 +177,9 @@ def test_integration(g, node, container, wait):
         wait(lambda: "Announced Meshtastic gateway" in g.logs().rsplit("Waiting for MeshTadpole", 1)[-1],
              "USB reconnect with HA connected")
         wait(connected, "HA TCP reconnect", 180)
+        # Core requests the radio configuration after opening the socket.
+        # A competing web request can interrupt that exchange.
+        wait(lambda: completed_reconnects() > completed, "HA radio configuration after reconnect", 180)
 
     port = install(g, wait)
     with g.tunnel("127.0.0.1", port) as local:
@@ -182,6 +190,9 @@ def test_integration(g, node, container, wait):
         assert connected()
         core.check_web(gateway[1], node)
         print("PASS: Supervisor discovery card, setup and web client configuration")
+        core.request("/api/services/logger/set_level", json={
+            "custom_components.meshtastic.aiomeshtastic.MeshInterface": "debug",
+        })
         for attempt in range(1, 3):
             reconnect()
             assert wait(core.gateway, "HA gateway reconnect") == gateway
