@@ -10,8 +10,8 @@ import requests
 import websocket
 from meshtastic.protobuf import channel_pb2, config_pb2, mesh_pb2
 
-# Upstream #326, the first revision with Supervisor discovery.
-INTEGRATION = "d9347e1180ccee0eea78024f14cc271a2e60e4ec"
+# meshtastic/home-assistant#329 includes discovery and serializes reconnects across retries.
+INTEGRATION = "a328ef7acf2ee6344efe42f9d7c0a044691cb80c"
 
 
 def install(g, wait):
@@ -193,7 +193,7 @@ def test_integration(g, node, container, wait):
         core.request("/api/services/logger/set_level", json={
             "custom_components.meshtastic.aiomeshtastic.MeshInterface": "debug",
         })
-        for attempt in range(1, 3):
+        for attempt in range(1, 6):
             reconnect()
             assert wait(core.gateway, "HA gateway reconnect") == gateway
             core.check_web(gateway[1], node)

@@ -27,7 +27,7 @@ Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This ap
 
 ## Development
 
-[Contributing](CONTRIBUTING.md) covers local checks, the 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) tests ARM64 and AMD64 images. The VM tests setup, upgrades, backup restore, reboot, the real integration’s discovery prompt and two simulated USB reconnects with the web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
+[Contributing](CONTRIBUTING.md) covers local checks, the 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) tests ARM64 and AMD64 images. The VM tests setup, upgrades, backup restore, reboot, the real integration’s discovery prompt and five simulated USB reconnects with the web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
 
 Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change.
 
