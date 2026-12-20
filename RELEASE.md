@@ -5,7 +5,7 @@ Use this checklist on a `test/**` branch. Record the candidate commit, test date
 ## 1. Check the installation experience
 
 - [ ] Follow the [installation guide](meshtasticd/DOCS.md) on a clean 64-bit Home Assistant OS host. Start without USB. Confirm the app waits with protection mode on, start on boot enabled and the host port blank. Attach the antenna and connect one supported stick. Verify the gateway listens on port `4403`.
-- [ ] Install the published [Meshtastic integration](https://github.com/meshtastic/home-assistant/releases) through Marketplace or HACS. Record the minimum Core version. Verify [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326) on that release before advertising it. Confirm one card, one setup flow and one gateway. Test manual TCP/IP separately on a fresh installation.
+- [ ] Install the published [Meshtastic integration](https://github.com/meshtastic/home-assistant/releases) through Marketplace or HACS. Record the minimum Core version. Verify [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326) on that release before advertising it. Confirm one card, one setup flow and one gateway. Recheck [reconnect recovery](https://github.com/meshtastic/home-assistant/pull/329) on the published integration after five USB disconnects. Test manual TCP/IP separately on a fresh installation.
 - [ ] As an administrator, open the bundled web client, set the correct region and join a private test channel. Reopen it after reconnecting and check the saved settings. Verify the TCP proxy is off.
 - [ ] Record the bundled web version. Retest [the acknowledgement change](https://github.com/meshtastic/home-assistant/pull/328) on the released integration before claiming the fix. Check the recipient’s message and the sender’s status after a page reload. Document any remaining limitations.
 
@@ -18,7 +18,7 @@ Use this checklist on a `test/**` branch. Record the candidate commit, test date
 
 ## 3. Prepare the candidate
 
-- [ ] Review the [app manifest](meshtasticd/config.yaml), [Dockerfile](meshtasticd/Dockerfile), pinned daemon digest, USB profiles, runtime permissions and dependency notices. Review distribution terms and record the maintainer’s license decision separately.
+- [ ] Review the [app manifest](meshtasticd/config.yaml), [Dockerfile](meshtasticd/Dockerfile), pinned daemon digest, USB profiles, runtime permissions and dependency notices. Review distribution terms for the daemon and libraries, including how to provide matching source with prebuilt images. Record the maintainer’s license decision separately.
 - [ ] Update the app version and [changelog](meshtasticd/CHANGELOG.md) on the candidate branch. Include backup instructions, compatibility, known limitations and rollback steps. Keep the version in the source manifest consistent with the proposed tag.
 - [ ] Run the [local checks and disposable VM suite](CONTRIBUTING.md#local-checks). Review the complete change and resolve outstanding findings. Verify that the final candidate passes [GitHub Actions](.github/workflows/images.yml) on ARM64, AMD64 and Linux HA OS. Review both image scans, any exceptions and the Pi 4 compatibility check.
 - [ ] Check that CI uses the intended integration revision. A pinned development commit cannot establish what users receive from Marketplace or HACS.

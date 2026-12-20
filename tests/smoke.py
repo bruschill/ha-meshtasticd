@@ -489,7 +489,7 @@ def check_test_guards():
     # Both entry points load smoke before building images or booting a VM.
     for module in ("smoke", "haos"):
         result = subprocess.run([sys.executable, "-B", "-O", "-c", f"import {module}"],
-                                cwd=APP.parent / "tests", capture_output=True, timeout=15)
+                                cwd=APP.parent / "tests", capture_output=True, timeout=15, check=False)
         assert result.returncode and b"without Python optimization" in result.stderr
 
     # Check the release path without creating a tag or uploading an image.
@@ -531,10 +531,15 @@ def main():
         libs=$(LD_TRACE_LOADED_OBJECTS=1 /usr/bin/meshtasticd)
         grep -F 'libcurl.so.4 => /usr/lib/libcurl.so.4 ' <<< "$libs"
         if grep -Eq 'not found|libcurl-gnutls|libkrb5|libsqlite3|libxml2' <<< "$libs"; then exit 1; fi
+        grep -q 'GNU GENERAL PUBLIC LICENSE' /usr/share/doc/meshtasticd/LICENSE
         for pkg in libgpiod3 libi2c0 protobuf-compiler libprotobuf32t64 libprotoc32t64; do
             test -s /var/lib/dpkg/status.d/$pkg
+            test -s /usr/share/doc/$pkg/copyright
         done
-        for pkg in orcania yder ulfius; do cat /usr/share/doc/$pkg/version; done
+        for pkg in orcania yder ulfius; do
+            test -s /usr/share/doc/$pkg/copyright
+            cat /usr/share/doc/$pkg/version
+        done
         apk info -v | grep -E '^(glibc-[0-9]+[.][0-9]+-|libcurl-minimal-)'
     """)
     print(runtime.stdout.strip())

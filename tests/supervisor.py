@@ -2,7 +2,6 @@
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-
 SUCCESS = b'{"result":"ok","data":{"uuid":"1234567890ab4def80123456789abcde"}}'
 BAD_RESPONSES = (
     b'{"result":"error","message":"not ready"}',

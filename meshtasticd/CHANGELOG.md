@@ -1,3 +1,9 @@
+# 1.0.0-rc.1
+
+- This source-built test candidate keeps the 0.9.2 radio software and USB behavior. It includes the daemon’s GPLv3 license text and adds installation, recovery and release checks. No registry download is required.
+- Back up the app before upgrading. Keep the original stick attached with its antenna. Check the node, region and channels afterward. To roll back, stop the app and restore the pre-update app backup, including its data.
+- Use 64-bit Home Assistant OS on ARM64 or AMD64. With Meshtastic integration v0.9.0, use manual TCP setup. Automatic discovery, the newer web client and reconnect fixes depend on the integration version installed separately. See the [setup and recovery guide](DOCS.md).
+
 # 0.9.2
 
 - Fix a Raspberry Pi 4 crash when checking saved settings after a USB reconnect or app restart. Back up the app and update in place with the original radio attached.

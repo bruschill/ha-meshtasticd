@@ -43,19 +43,22 @@ The VM uses QEMU user networking with outbound access. SSH and the temporary rad
 
 The VM receives only Git-tracked app files with your local edits. Stage new app files with Git before testing them. Each version gets a clean build directory.
 
-The suite checks that Supervisor recognizes the public repository. It installs the local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. In a second installation, the guest uses a simulated USB device and radio profile. The test upgrades the original 0.7.0 source through 0.8.0, 0.9.0, 0.9.1 and 0.9.2 to the candidate, checks one Supervisor discovery record across reconnects, takes an app backup, damages the guest’s channel file and restores it. It verifies the identity, region, channel, key and telemetry interval after a guest reboot.
+The suite checks that Supervisor recognizes the public repository. It installs the unmodified local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. Only the simulated install removes any registry image from the guest manifest, so Supervisor builds the modified Dockerfile with a simulated USB device and radio.
 
-When the checkout is still at 0.9.2, only the simulated candidate gets the temporary version `0.9.4-dev` so Supervisor accepts the update.
+The guest upgrades from 0.7.0 through 0.8.0, 0.9.0 and 0.9.1 to 0.9.2. It backs up 0.9.2, upgrades to the candidate, rolls back to that backup and upgrades again. The test checks the actual installed version and compares the node, owner, public key, region, channel, channel key and telemetry interval. It also checks damaged settings, cold restore and a guest reboot.
 
-The test branch pins the proposed [reconnect fix](https://github.com/meshtastic/home-assistant/pull/329). Switch to a merged revision after verifying the fix upstream.
+The last stage creates a temporary owner and tests two integration installations in the guest.
 
-The last stage installs the [integration revision from PR #329](https://github.com/meshtastic/home-assistant/commit/1713e27edcf9b3a62afcbeccd1a80e9dbd94d1fc) and creates a temporary owner in the guest. It confirms the discovery prompt through Core’s API, selects the simulated node, enables the web client and leaves the TCP proxy off. It checks the web page and reads the node, region and test channel through the shared web client API before and after five simulated USB reconnects. The same gateway and entry must return without a duplicate prompt. This does not exercise browser rendering or over-the-air traffic.
+1. **Published integration.** Verify the [v0.9.0 release archive](https://github.com/meshtastic/home-assistant/releases/tag/v0.9.0) by SHA-256. Install it directly, add the gateway via manual TCP/IP, check the Web 2.7.2 script and read the settings. Remove only this temporary entry and wait for the connection to close.
+2. **Proposed changes.** Install [the reconnect fix from #329](https://github.com/meshtastic/home-assistant/commit/1713e27edcf9b3a62afcbeccd1a80e9dbd94d1fc) with [the web client from #328](https://github.com/meshtastic/home-assistant/commit/e3a5c0971911ce1639bf5a7fb255b066ca0f6a17). Confirm the Supervisor discovery card, select the simulated radio, enable the web client and leave the TCP proxy off. Verify the Web 2.8.2 script and read the node, region and test channel. Repeat the read after four short USB disconnects, a 20-second disconnect and separate app, Core and Supervisor restarts. Each recovery must return the original gateway and entry with no duplicate prompt.
+
+The test checks delivered script bytes and the shared web API. Browser rendering, message acknowledgements, physical traffic and an actual Marketplace or HACS installation need separate checks.
 
 For a physical USB test on Apple silicon, see the [Mac test instructions and hardware report](tests/macos/README.md). The optional QEMU patch is confined to the test VM.
 
 ### Check discovery with a different integration version
 
-Use a disposable guest and a simulated radio. Change the pinned `INTEGRATION` commit in `tests/haos_integration.py` locally. Check that the integration still logs `Reconnect finished` from the same logger after configuration and that the setup steps still match. Run `uv run tests/haos.py` and record the commit with the results. Test a published release through Marketplace or HACS separately.
+In `tests/haos_integration.py`, change the release URL and digest together. Review the release archive layout before extraction. Update the expected script filenames and SHA-256 digests from the corresponding artifacts. Replace the two test commits with one verified upstream revision once both fixes are included. When using one revision, remove the separate web overlay. Check that the integration still logs `Reconnect finished` from the same logger after configuration and that the setup steps still match. Run `uv run tests/haos.py` and record the versions with the results.
 
 For an interactive test, use [the connection guide](meshtasticd/DOCS.md#2-connect-home-assistant). Start with the stick disconnected and the integration installed. Attach the antenna, connect the stick and check for one discovery card. Disconnect and reconnect while choosing nodes. Finish the original setup flow and confirm another reconnect restores that same gateway. Keep the host port closed throughout.
 

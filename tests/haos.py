@@ -93,7 +93,7 @@ class Guest:
     def app(self, action, body=None):
         return self.api(f"addons/{SLUG}/{action}", None if action == "info" else body or {})
 
-    def deploy(self, *, revision=None, simulate=False, test_version=None):
+    def deploy(self, *, revision=None, simulate=False):
         # Keep local edits to tracked files. Never send ignored files or
         # untracked backups to the VM. Each version gets a clean build directory.
         if revision:
@@ -108,11 +108,11 @@ class Guest:
                         archive.add(path, arcname=name)
             files = stream.getvalue()
         self.run(f"rm -rf {APP_DIR} && mkdir -p {APP_DIR} && cd {APP_DIR} && tar -xf -", files)
-        if test_version:
-            manifest = yaml.safe_load(self.run(f"cat {APP_DIR}/config.yaml"))
-            manifest["version"] = test_version
-            self.run(f"cat > {APP_DIR}/config.yaml", yaml.safe_dump(manifest).encode())
         if simulate:
+            # The simulator needs our modified Dockerfile even if a release pulls an image.
+            manifest = yaml.safe_load(self.run(f"cat {APP_DIR}/config.yaml"))
+            if manifest.pop("image", None):
+                self.run(f"cat > {APP_DIR}/config.yaml", yaml.safe_dump(manifest).encode())
             profile = yaml.safe_load(self.run(f"cat {APP_DIR}/meshtasticd.yaml"))
             profile["Lora"]["Module"] = "sim"
             profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
@@ -200,13 +200,15 @@ def exercise(g):
             assert verify_settings(client, node) == public
         g.app("stop")
         print(f"PASS: upgrade to {expected} preserves identity and settings")
-    # Supervisor needs a distinct version even on a tests-only branch.
-    test_version = "0.9.4-dev" if version == "0.9.2" else None
-    g.deploy(simulate=True, test_version=test_version)
-    g.app("update")
-    g.app("options", {"options": {"log_level": "debug"}})
-    g.app("start")
-    assert g.app("info")["version"] == (test_version or version)
+    previous = g.api("backups/new/partial", {"addons": [SLUG]})["slug"]
+    g.deploy(simulate=True)
+
+    def upgrade():
+        g.app("update")
+        g.app("options", {"options": {"log_level": "debug"}})
+        g.app("start")
+        assert g.app("info")["version"] == version
+        verify()
 
     def verify():
         wait(lambda: "Announced Meshtastic gateway" in g.logs(), "Supervisor announcement")
@@ -217,8 +219,19 @@ def exercise(g):
         assert len(records) == 1 and records[0]["addon"] == SLUG
         assert records[0]["config"] == {"port": 4403}
 
-    verify()
+    upgrade()
     print("PASS: upgrade from 0.9.2 preserves identity, region, owner, channel, key and telemetry")
+    g.app("stop")
+    g.api(f"backups/{previous}/restore/partial", {"addons": [SLUG]})
+    assert g.app("info")["version"] == "0.9.2"
+    if g.app("info")["state"] == "stopped":
+        g.app("start")
+    wait(lambda: "Meshtastic TCP gateway listening" in g.logs(), "rolled-back gateway")
+    with g.client() as client:
+        assert verify_settings(client, node) == public
+    g.app("stop")
+    upgrade()
+    print("PASS: rollback to the 0.9.2 backup and a second upgrade preserve identity and settings")
     g.run(f"docker exec {CONTAINER} mv /sim/usb/radio /sim/offline")
     wait(lambda: "Waiting for MeshTadpole" in g.logs(), "USB removal")
     g.run(f"docker exec {CONTAINER} mv /sim/offline /sim/usb/radio")
