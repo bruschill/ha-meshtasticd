@@ -138,14 +138,14 @@ valid_prefs() {
 
 check_prefs() {
     [[ ! -L prefs ]] || return 1
-    if [[ -e /data/radio.sha256 || -e /data/config.saved || -e prefs ]]; then
+    if [[ -e /data/radio.sha256 || -e /data/config.saved || -e /data/module.saved || -e prefs ]]; then
         valid_prefs device 8 2 && valid_prefs channels 2 1 || return 1
     fi
     # A factory-new node may have no saved radio config until the first edit.
     if [[ -e prefs/config.proto || -e /data/config.saved ]]; then
         valid_prefs config 8 6 || return 1
     fi
-    if [[ -e prefs/module.proto ]]; then
+    if [[ -e prefs/module.proto || -e /data/module.saved ]]; then
         valid_prefs module 8 1 || return 1
     fi
 }
@@ -157,8 +157,8 @@ read_product() {
     fi
     # Some MeshTadpoles return a nonstandard USB string. Read only the
     # exact CH341 scanned above, never the first bridge on the bus.
-    read -r bus 2>/dev/null < "$1/busnum" || return 1
-    read -r number 2>/dev/null < "$1/devnum" || return 1
+    read -r bus 2>/dev/null < "$1/busnum" || return 2
+    read -r number 2>/dev/null < "$1/devnum" || return 2
     [[ "$bus" =~ ^[0-9]{1,3}$ && "$number" =~ ^[0-9]{1,3}$ && "$1:$number" == "$found" ]] || return 1
     printf -v device '/dev/bus/usb/%03d/%03d' "$((10#$bus))" "$((10#$number))"
     # The device node can lag the USB inventory. Only retry I/O errors.
@@ -172,12 +172,13 @@ read_product() {
 }
 
 check_radio() {
-    local serial product
-    if ! read -r serial 2>/dev/null < "$1/serial" || [[ -z "$serial" ]] ||
-       ! read_product "$1"; then
+    local serial product identity=/data/radio.sha256
+    if ! read -r serial 2>/dev/null < "$1/serial" || [[ -z "$serial" ]]; then return 2; fi
+    read_product "$1" || {
+        if [[ $? == 2 ]]; then return 2; fi
         echo "Cannot identify this USB radio. Check factory programming and USB access. Startup paused."
         return 1
-    fi
+    }
     # Programmers can share this bridge ID. Never echo a USB descriptor.
     case "${product^^}" in
         "MESHSTICK 1262") info "USB radio product: MESHSTICK 1262." ;;
@@ -190,7 +191,17 @@ check_radio() {
     esac
     radio_id=$(printf '%s\0%s' "$product" "$serial" | sha256sum) || return 1
     radio_id=${radio_id%% *}
-    if [[ -e /data/radio.sha256 && "$(< /data/radio.sha256)" != "$radio_id" ]]; then
+    # An interrupted first launch can write settings before the first TCP check.
+    # If it wrote nothing, a different stick can still start a fresh node.
+    if [[ ! -e "$identity" && -e /data/radio.pending ]]; then
+        # A failed fresh start can leave an empty directory. rmdir refuses
+        # nonempty directories, including partial writes and hidden files.
+        if [[ ! -e /data/config.saved && ! -e /data/module.saved ]]; then
+            rmdir prefs 2>/dev/null || true
+        fi
+        if [[ -e prefs ]]; then identity=/data/radio.pending; fi
+    fi
+    if [[ -e "$identity" && "$(< "$identity")" != "$radio_id" ]]; then
         echo "Different USB radio detected. Reconnect the original radio. Saved settings were left untouched."
         return 1
     fi
@@ -213,6 +224,7 @@ stop_node() {
     done
     kill -KILL "$pid" 2>/dev/null || true
     wait "$pid" || true
+    remember_config
     pid=""
 }
 trap 'stop_node; exit 0' TERM INT
@@ -259,8 +271,7 @@ monitor_node() {
     if gateway_ready; then
         if [[ "$ready" != true ]]; then
             if [[ ! -e /data/radio.sha256 ]]; then
-                printf '%s\n' "$radio_id" > /data/radio.tmp
-                mv /data/radio.tmp /data/radio.sha256
+                mv /data/radio.pending /data/radio.sha256
             fi
             remember_config
             info "Meshtastic TCP gateway listening on port 4403."
@@ -292,9 +303,12 @@ monitor_node() {
 }
 
 remember_config() {
-    if [[ -s prefs/config.proto && ! -e /data/config.saved ]]; then
-        touch /data/config.saved
-    fi
+    local name
+    for name in config module; do
+        if [[ -s prefs/$name.proto && ! -e /data/$name.saved ]]; then
+            touch "/data/$name.saved"
+        fi
+    done
 }
 
 last=initial
@@ -308,6 +322,7 @@ while true; do
         stop_node
         last="$found"
         blocked=false
+        waiting_for_identity=false
         retry_at=0
         case "$found" in
             "") info "Waiting for MeshTadpole USB. Attach the antenna before plugging it in." ;;
@@ -326,13 +341,27 @@ while true; do
         echo "meshtasticd exited ($status). Retrying in 10 seconds if still attached."
     fi
     if [[ -n "$found" && "$found" != multiple && -z "$pid" && "$blocked" == false && $SECONDS -ge $retry_at ]]; then
-        if ! check_radio "${found%:*}"; then
-            blocked=true
+        check_radio "${found%:*}" || {
+            if [[ $? == 2 ]]; then
+                if [[ "$waiting_for_identity" == false ]]; then
+                    echo "Cannot identify this USB radio yet. Retrying every 10 seconds. Check USB access and the serial number."
+                    waiting_for_identity=true
+                fi
+                retry_at=$((SECONDS + 10))
+            else
+                blocked=true
+            fi
             continue
-        fi
+        }
+        waiting_for_identity=false
         # The daemon selects its own bridge. Discard a stale USB check.
         scan_usb
         [[ "$found" == "$last" ]] || continue
+        if [[ ! -e /data/radio.sha256 ]]; then
+            printf '%s\n' "$radio_id" > /data/radio.tmp
+            mv /data/radio.tmp /data/radio.pending
+        fi
+        remember_config
         debug "Saved preference checks passed."
         info "Starting meshtasticd on internal TCP port 4403."
         "${restrict[@]}" stdbuf -oL -eL meshtasticd --config=/etc/meshtasticd/config.yaml --fsdir=/data/node \

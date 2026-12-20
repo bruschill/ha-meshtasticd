@@ -83,9 +83,9 @@ From 0.6.0, Supervisor stops the app during backups so the files stay consistent
 2. Under **Settings → System → Backups**, select the known-good backup and restore the Tadpole app and its data. Use a backup from before the update to roll back. Check the restored version and disable automatic app updates during a rollback. Restoring data replaces newer settings.
 3. Use the original stick. Keep any other copy of this node offline. Start the app, verify the node ID, region and channels, and exchange a message on a private test channel. Re-enable automatic updates when ready.
 
-The app stores a fingerprint of the USB product and serial in app data. Duplicate USB identifiers cannot distinguish two physical devices. If the original radio fails, keep the backup and set up a replacement with separate, fresh app data. Do not delete the original data to bypass the check.
+The app stores a fingerprint of the USB product and serial in app data. From 0.9.1, if the first start stops after writing preferences, reconnect the same stick to finish setup. A failed start that saved no preferences leaves a new node free to use another stick. Duplicate USB identifiers cannot distinguish two physical devices. If the original radio fails, keep the backup and set up a replacement with separate, fresh app data. Do not delete the original data to bypass the check.
 
-The app checks the saved preference format and version used by the pinned firmware. A new node may lack a config file until the first edit. Once observed, the file must remain present. These checks detect missing files and structural damage. They cannot identify every change to an otherwise readable file. Older backups can lack the tracking files.
+The app checks the saved preference format and version used by the pinned firmware. A new node may lack radio or module settings until the first edit. Once the app sees either file, that file must remain present. From 0.9.1, this check covers module settings such as the telemetry interval. These checks detect missing files and structural damage. They cannot identify every change to an otherwise readable file. Older backups can lack the tracking files.
 
 ## 6. Log settings
 
@@ -112,7 +112,7 @@ From 0.8.0 the app prefers the local Supervisor API socket for discovery. Older 
 | Unsupported CH341 USB product | Disconnect other USB programmers. The app looks for names starting with MeshStick, MeshToad, MeshTadpole or Mesh Tadpole. For another name, verify the product family with the vendor. Keep the serial number private. |
 | USB radio profile unavailable or invalid radio identity | Confirm the hardware revision and factory programming with the vendor. The pinned daemon must also have a matching radio profile. |
 | USB transfer stalled | Check the cable and power, then reconnect the radio. If using a VM, check that the host can forward USB data. Reading the model alone does not prove the radio is reachable. |
-| Cannot identify this USB radio | The app retries a failed USB label read once after one second. If startup pauses, check USB access and reconnect the stick. A missing serial number or unrecognized factory label also pauses startup. |
+| Cannot identify this USB radio | The app retries a temporary USB label read error after one second. If access still fails or the serial is missing, it keeps checking every 10 seconds. Check USB access if this persists. An invalid factory label pauses startup until you reconnect the stick. |
 | Different USB radio | Reconnect the original stick. Keep the backup. |
 | Missing or invalid saved preferences | Stop the app and restore the last known-good app backup. Avoid deleting individual files. |
 | Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |

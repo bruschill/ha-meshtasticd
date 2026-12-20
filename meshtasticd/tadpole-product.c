@@ -15,7 +15,7 @@ int main(int argc, char **argv) {
         return 1;
     int fd = open(argv[1], O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     struct usb_device_descriptor device;
-    // Exit 2 lets the launcher retry an I/O failure once during insertion.
+    // Exit 2 lets the launcher retry temporary I/O failures during insertion.
     if (fd < 0)
         return 2;
     ssize_t length = read(fd, &device, sizeof device);

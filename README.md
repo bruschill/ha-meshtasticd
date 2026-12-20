@@ -4,7 +4,7 @@ Run a USB MeshTadpole on the same Raspberry Pi as Home Assistant OS. This app ru
 
 **Plug in after boot.** Enable **Start on boot**. Confirm the gateway once if your integration supports [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). Otherwise use manual TCP setup. The app waits for the USB stick and restarts the daemon when you reconnect it. Home Assistant may take longer to reconnect. The app keeps its settings when the stick is removed.
 
-**Before upgrading**, [back up the app](meshtasticd/DOCS.md#5-backup-and-recovery) and connect your original radio. From 0.6.0, the app checks the USB product and serial against the first successful startup. Home Assistant briefly stops the radio during app backups.
+**Before upgrading**, [back up the app](meshtasticd/DOCS.md#5-backup-and-recovery) and connect your original radio. The app remembers the USB product and serial. From 0.9.1, it also protects settings written during an interrupted first start. Home Assistant briefly stops the radio during app backups.
 
 ## Install from GitHub
 
@@ -40,7 +40,7 @@ uv run tests/smoke.py
 
 The test builds the app, simulates USB insertion, removal, reconnection and multiple adapters, and checks daemon recovery. A temporary HTTP server simulates stale records, redirects, errors and Supervisor restarts. Tests stop the daemon mid-run, remove the listener and reconnect a client without restarting the app. The Meshtastic Python client connects on a random loopback port and verifies that the node identity, region and secondary channel survive container replacement. The test builds the actual 0.5.1 source and exercises upgrades, backup copies, rollback and damaged data on temporary directories. This checks the app data, not Supervisor’s backup archive format. No USB hardware is attached.
 
-[GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) checks the app manifest and shell scripts, then runs the simulator on native ARM64 and AMD64 runners for pull requests and pushes to main. A separate [HAOS test](CONTRIBUTING.md#home-assistant-os-tests) boots a disposable VM with real Supervisor and Core. It covers a clean install, an upgrade from 0.7.0 through 0.8.0, discovery, backup and restore, and automatic startup after reboot. The radio is simulated. The [hardware checklist](meshtasticd/DOCS.md) covers the separate Supervisor install, physical Tadpole and radio tests.
+[GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) checks the app manifest and shell scripts, then runs the simulator on native ARM64 and AMD64 runners for pull requests and pushes to main. A separate [HAOS test](CONTRIBUTING.md#home-assistant-os-tests) boots a disposable VM with real Supervisor and Core. It covers a clean install, an upgrade from 0.7.0 through 0.8.0 and 0.9.0, discovery, backup and restore, and automatic startup after reboot. The radio is simulated. The [hardware checklist](meshtasticd/DOCS.md) covers the separate Supervisor install, physical Tadpole and radio tests.
 
 See [Contributing](CONTRIBUTING.md) for local checks. Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change. The app keeps its USB access limited to the Supervisor USB mapping, which exposes the entire raw USB bus.
 
@@ -54,7 +54,7 @@ The runtime uses signed Wolfi packages and the minimal curl library for Supervis
 
 For glibc 2.44-r38, the [Wolfi recipe](https://github.com/wolfi-dev/os/blob/50d938dfe0aeb0e90d016c88f772262eb5b5d020/glibc-2.44.yaml) uses [the GNU 2.44 branch at ee48e27](https://sourceware.org/git/?p=glibc.git;a=shortlog;h=ee48e27846ae649d15d995b2acd74449ee697138). That revision includes the fixes for [CVE-2026-145112](https://sourceware.org/git/?p=glibc.git;a=commit;h=7a7432bf063144d8b581fb62b64bbb13daa12ddd) and [CVE-2026-146837](https://sourceware.org/git/?p=glibc.git;a=commit;h=cea36da5af2b359541efc2401dc256b8458af2ef). Verify the installed package revision if a scanner still flags either ID.
 
-On every tested build and each Thursday, [Grype](https://github.com/anchore/scan-action) scans the local image on each architecture. Open the **Report known vulnerabilities** step in each simulator job for the findings. Scanner failures fail the job. Findings are reported for review and do not block builds. Before a release, check available fixes and review any remaining high or critical findings against the pinned image.
+On every tested build and each Thursday, [Grype](https://github.com/anchore/scan-action) scans the local image on each architecture. Open the **Report known vulnerabilities** step in each simulator job for the findings. A scanner error or an unreviewed high or critical finding fails the job before that image can be uploaded. The [reviewed exception](.github/grype.yaml) applies only to CVE-2026-146837 in the exact glibc APK revision above. Any new revision needs a fresh review. To see all matches locally, run `grype docker:ha-meshtasticd:test` after the simulator.
 
 ### Prebuilt images
 
@@ -64,7 +64,8 @@ For the first public release, review the image contents and treat every registry
 
 - The repository variable `TADPOLE_PUBLISH_IMAGES` is explicitly set to `true`.
 - A pushed Git tag matches `vX.Y.Z` and the version in `meshtasticd/config.yaml`. Only stable versions starting at 1.0.0 qualify.
-- The simulator passes on the architecture being uploaded. Both builds must succeed before the combined image is published.
+- The Home Assistant OS lifecycle test passes on the tagged commit before either architecture can upload.
+- The simulator and image scan pass on the architecture being uploaded. Both builds must succeed before the combined image is published.
 
 Verify that both platforms can pull `ghcr.io/bruschill/ha-meshtasticd:X.Y.Z` without credentials before adding `image: ghcr.io/bruschill/ha-meshtasticd` on the default branch. Use a new version for each release. Publish and verify the tagged image before merging each version bump.
 

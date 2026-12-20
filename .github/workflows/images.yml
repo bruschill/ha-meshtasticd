@@ -19,7 +19,6 @@ jobs:
 
   haos:
     name: Home Assistant OS lifecycle
-    if: github.ref_type != 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -62,7 +61,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: release
+    needs: [release, haos]
     permissions:
       contents: read
       packages: write

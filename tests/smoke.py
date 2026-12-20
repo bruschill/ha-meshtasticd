@@ -6,6 +6,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -17,6 +18,9 @@ import yaml
 from meshtastic.protobuf import channel_pb2, config_pb2
 from meshtastic.tcp_interface import TCPInterface
 from pubsub import pub
+
+if not __debug__:
+    raise RuntimeError("Run without Python optimization to enable assertions")
 
 APP = Path(__file__).resolve().parents[1] / "meshtasticd"
 IMAGE = "ha-meshtasticd:test"
@@ -160,6 +164,7 @@ def check_diagnostics(folder):
     probe.write_text("""#!/bin/bash
 [[ $1 == /dev/bus/usb/001/003 ]] || exit 1
 if [[ ! -e /tmp/tried ]]; then touch /tmp/tried; exit 2; fi
+if [[ ! -e /tmp/retried ]]; then touch /tmp/retried; exit 2; fi
 if [[ ! -e /tmp/released ]]; then
     echo "Waiting for second adapter" >&2
     until [[ -e /fixture/extra/idVendor ]]; do sleep 0.1; done
@@ -188,8 +193,9 @@ exec sleep 60
                  "-v", f"{probe}:/usr/local/bin/tadpole-product:ro",
                  "-e", "USB_SYSFS=/fixture", "-v", f"{folder}/usb:/fixture:ro", IMAGE).stdout.strip()
     try:
-        # The first read fails. Add another bridge while the retry is in flight.
-        wait_for_log(cid, "Waiting for second adapter")
+        # Two transient failures, then success on the same device number.
+        wait_for_log(cid, "Retrying every 10 seconds")
+        wait_for_log(cid, "Waiting for second adapter", timeout=20)
         extra = attach(folder / "usb", "extra")
         wait_for_log(cid, "Multiple CH341")
         assert "Starting meshtasticd" not in docker("logs", cid).stdout
@@ -197,6 +203,7 @@ exec sleep 60
         wait_for_log(cid, "USB radio profile unavailable")
         logs = docker("logs", cid).stdout
         assert "USB radio product: MESHTOAD." in logs
+        assert logs.count("Retrying every 10 seconds") == logs.count("Starting meshtasticd") == 1
         assert logs.count("USB transfer stalled") == 1
         assert "Loaded MeshToad E22" in logs and "USB identity check passed" in logs
         assert "SECRET" not in logs and "1234ABCD" not in logs
@@ -208,6 +215,52 @@ exec sleep 60
     shutil.rmtree(radio)
     options.write_text("{}")
     print("PASS: unsupported USB, probe retry, adapter change, sanitized logs, restricted daemon")
+
+
+def check_first_start(folder):
+    usb = folder / "usb"
+    radio = attach(usb, "radio")
+    data = folder / "data"
+    pending = data / "radio.pending"
+    saved = data / "radio.sha256"
+    # A launch that never wrote preferences must not lock out a new stick.
+    pending.write_text("unused\n")
+    (data / "node/prefs").mkdir(parents=True)
+    (radio / "serial").unlink()
+    # Keep the monitor from seeing the listener until after the first unplug.
+    shim = folder / "awk"
+    shim.write_text("""#!/bin/bash
+if [[ "$*" == *"/proc/net/tcp"* ]]; then exit 2; fi
+exec /usr/bin/awk "$@"
+""")
+    shim.chmod(0o755)
+    with simulator(folder) as (cid, _):
+        wait_for_log(cid, "Retrying every 10 seconds")
+        (radio / "serial").write_text("1234ABCD\n")
+        wait_for_port(cid, True)
+        assert docker("logs", cid).stdout.count("Starting meshtasticd") == 1
+        (radio / "idVendor").unlink()
+        wait_for_log(cid, "Waiting for MeshTadpole")
+        wait_for_port(cid, False)
+    shim.unlink()
+    assert not saved.exists() and (data / "node/prefs/device.proto").is_file()
+    first = pending.read_bytes()
+    assert len(first.strip()) == 64
+    (radio / "serial").write_text("ABCD1234\n")
+    (radio / "idVendor").write_text("1a86\n")
+    with simulator(folder) as (cid, _):
+        wait_for_log(cid, "Different USB radio")
+        assert "Starting meshtasticd" not in docker("logs", cid).stdout
+        assert pending.read_bytes() == first and not saved.exists()
+    (radio / "serial").write_text("1234ABCD\n")
+    with simulator(folder) as (cid, _):
+        wait_for_log(cid, "Meshtastic TCP gateway listening")
+        assert saved.read_bytes() == first and not pending.exists()
+    shutil.rmtree(radio)
+    data.rename(folder / "first-start")
+    data.mkdir()
+    (data / "options.json").write_text("{}")
+    print("PASS: delayed serial, interrupted first start, replacement refused and original recovered")
 
 
 def check_discovery(cid, server, folder, port):
@@ -321,12 +374,17 @@ exec /usr/bin/awk "$@"
 
 def configure_test_radio(client):
     client.localNode.setOwner(long_name="Tadpole test", short_name="TEST")
+    # The old daemon can lose the owner when four writes arrive together.
+    # Give it time to persist the name before the channel and config changes.
+    time.sleep(2)
     node = client.localNode
     channel = node.channels[1]
     channel.role = channel_pb2.Channel.SECONDARY
     channel.settings.name = "Test"
     channel.settings.psk = bytes(range(16))
     node.writeChannel(1)
+    node.moduleConfig.telemetry.device_update_interval = 3600
+    node.writeConfig("telemetry")
     node.localConfig.lora.region = config_pb2.Config.LoRaConfig.US
     node.writeConfig("lora")
     time.sleep(2)
@@ -336,6 +394,7 @@ def verify_settings(client, node_id):
     assert client.myInfo.my_node_num == node_id
     assert client.getMyNodeInfo()["user"]["longName"] == "Tadpole test"
     assert client.localNode.localConfig.lora.region == config_pb2.Config.LoRaConfig.US
+    assert client.localNode.moduleConfig.telemetry.device_update_interval == 3600
     restored = client.localNode.channels[1]
     assert restored.role == channel_pb2.Channel.SECONDARY
     assert restored.settings.name == "Test"
@@ -370,6 +429,7 @@ def check_storage(folder):
             assert verify_settings(client, node_id) == original_key
     print("PASS: 0.5.1 upgrade preserved identity, owner, region, channel and keys")
     assert (data / "radio.sha256").is_file() and (data / "config.saved").is_file()
+    assert (data / "module.saved").is_file()
     shutil.copytree(data, folder / "backup")
     with simulator(folder) as (cid, port):
         wait_for_port(cid, True)
@@ -393,7 +453,7 @@ def check_storage(folder):
     serial.write_text("ABCD1234\n")
     expect_blocked("Different USB radio")
     serial.write_text("1234ABCD\n")
-    for name, payload in [("device", b""), ("channels", b"corrupt"), ("config", None)]:
+    for name, payload in [("device", b""), ("channels", b"corrupt"), ("config", None), ("module", None)]:
         path = data / "node/prefs" / f"{name}.proto"
         saved = path.read_bytes()
         if payload is None:
@@ -418,7 +478,29 @@ def check_storage(folder):
     print("PASS: cold data restore and rollback to 0.5.1")
 
 
+def check_test_guards():
+    # Both entry points load smoke before building images or booting a VM.
+    for module in ("smoke", "haos"):
+        result = subprocess.run([sys.executable, "-B", "-O", "-c", f"import {module}"],
+                                cwd=APP.parent / "tests", capture_output=True, timeout=15)
+        assert result.returncode and b"without Python optimization" in result.stderr
+
+    # Check the release path without creating a tag or uploading an image.
+    workflows = APP.parent / ".github/workflows"
+    jobs = yaml.safe_load((workflows / "images.yml").read_text())["jobs"]
+    assert "if" not in jobs["haos"] and "if" not in jobs["build"]
+    assert {"release", "haos"} <= set(jobs["build"]["needs"])
+    assert "build" in jobs["publish"]["needs"]
+    steps = yaml.safe_load((workflows / "test.yml").read_text())["jobs"]["test"]["steps"]
+    scan = next(step for step in steps if step.get("uses", "").startswith("anchore/scan-action@"))
+    assert "if" not in scan and not scan.get("continue-on-error")
+    assert scan["with"]["fail-build"] is True and scan["with"]["severity-cutoff"] == "high"
+    assert steps.index(scan) < next(i for i, step in enumerate(steps) if "docker push" in step.get("run", ""))
+    print("PASS: optimized Python rejected, HAOS required and image scan enforced before upload")
+
+
 def main():
+    check_test_guards()
     manifest = yaml.safe_load((APP / "config.yaml").read_text())
     assert manifest["options"]["log_level"] == "info"
     assert manifest["schema"]["log_level"] == "list(warn|info|debug)"
@@ -464,6 +546,7 @@ def main():
         profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
         (folder / "sim.yaml").write_text(yaml.safe_dump(profile))
         check_diagnostics(folder)
+        check_first_start(folder)
         with supervisor() as discovery, simulator(folder, discovery) as (cid, port):
             node_id = check_discovery(cid, discovery[1], folder, port)
             check_recovery(cid, discovery[1], usb)

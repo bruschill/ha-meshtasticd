@@ -56,7 +56,9 @@ jobs:
         with:
           image: ha-meshtasticd:test
           output-format: table
-          fail-build: false
+          config: .github/grype.yaml
+          severity-cutoff: high
+          fail-build: true
       - name: Stage the tested image for the manifest
         if: inputs.image != ''
         env:

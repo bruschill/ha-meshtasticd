@@ -1,3 +1,11 @@
+# 0.9.1
+
+- Keep settings tied to the original stick if the first start is interrupted after writing data.
+- Pause startup if previously saved module settings disappear, so you can restore a complete backup.
+- Retry temporary USB read failures and delayed serial numbers without requiring another unplug.
+- Refuse to run either test suite with Python assertions disabled. Test upgrades through 0.9.0 and verify the telemetry interval after restore.
+- Require the Home Assistant OS test on release tags. Block image uploads for unreviewed high or critical advisories. Image publishing stays disabled for 0.x.
+
 # 0.9.0
 
 - Move the pinned daemon to a smaller Wolfi runtime with updated USB and network libraries. The first install builds three support libraries locally.

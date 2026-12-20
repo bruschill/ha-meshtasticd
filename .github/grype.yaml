@@ -1,0 +1,9 @@
+# Reviewed 2026-12-20. Both Wolfi builds include the GNU fix. See README.md.
+# https://github.com/wolfi-dev/os/blob/50d938dfe0aeb0e90d016c88f772262eb5b5d020/glibc-2.44.yaml
+# https://sourceware.org/git/?p=glibc.git;a=commit;h=cea36da5af2b359541efc2401dc256b8458af2ef
+ignore:
+  - vulnerability: CVE-2026-146837
+    package:
+      name: glibc-2.44
+      version: 2.44-r38
+      type: apk
