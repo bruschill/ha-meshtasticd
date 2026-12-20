@@ -1,7 +1,7 @@
 name: Meshtasticd for MeshTadpole
 slug: meshtasticd
 url: https://github.com/bruschill/ha-meshtasticd
-version: "0.5.0"
+version: "0.5.1"
 description: Run a Meshtastic node on a USB MeshTadpole and connect over TCP.
 arch:
   - aarch64

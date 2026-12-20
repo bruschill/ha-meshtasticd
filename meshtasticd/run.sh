@@ -42,7 +42,8 @@ scan_usb() {
 # A TCP probe can disconnect the radio's current client. Check the kernel
 # listener table instead (4403 = 0x1133, LISTEN = 0x0A).
 gateway_ready() {
-    awk '$2 ~ /:1133$/ && $4 == "0A" { ready=1 } END { exit !ready }' /proc/net/tcp*
+    # Exit 1 means a successful scan found no listener. A read error is inconclusive.
+    awk '$2 ~ /:1133$/ && $4 == "0A" { ready=1 } END { exit !ready }' /proc/net/tcp* 2>/dev/null
 }
 
 announce_gateway() {
@@ -54,7 +55,9 @@ announce_gateway() {
         --data '{"service":"meshtastic","config":{"port":4403}}' \
         http://supervisor/discovery <<< "Authorization: Bearer $supervisor_token") || return 1
     [[ "${response##*$'\n'}" == 2?? ]] || return 1
-    jq -e '.result == "ok" and (.data.uuid | type == "string" and length > 0)' \
+    # Supervisor returns one object with the discovery UUID in hexadecimal.
+    jq -se 'length == 1 and (.[0] | .result == "ok" and
+        (.data.uuid | test("^[0-9a-fA-F]{32}\\z")))' \
         <<< "${response%$'\n'*}" >/dev/null 2>&1
 }
 
@@ -112,19 +115,31 @@ refresh_discovery() {
 }
 
 monitor_node() {
-    local switches
+    local switches progressing=true
     # Even when the mesh is quiet the firmware main loop regularly yields.
     # Do not infer a hang from a missing counter or from a lack of messages.
-    switches=$(awk '/^voluntary_ctxt_switches:/ {print $2}' "/proc/$pid/status" 2>/dev/null) || switches=""
-    if [[ -z "$switches" || "$switches" != "$last_switches" ]]; then
+    switches=$(awk '
+        /^State:/ && $2 ~ /^[TtZX]$/ {print "stopped"; exit}
+        /^voluntary_ctxt_switches:/ {print $2}
+    ' "/proc/$pid/status" 2>/dev/null) || switches=""
+    if [[ "$switches" == stopped || ( -n "$switches" && "$switches" == "$last_switches" ) ]]; then
+        # A frozen process can keep a listening socket until the watchdog fires.
+        progressing=false
+    else
         last_switches=$switches
         active_at=$SECONDS
     fi
     if gateway_ready; then
-        if [[ "$ready" == false ]]; then
+        if [[ "$ready" != true ]]; then
             echo "Meshtastic TCP gateway listening on port 4403."
             ready=true
         fi
+        listening_at=$SECONDS
+    elif (( $? > 1 )); then
+        if [[ "$ready" != unknown ]]; then
+            echo "Cannot inspect TCP listeners. Pausing discovery and the port check until access returns."
+        fi
+        ready=unknown
         listening_at=$SECONDS
     else
         ready=false
@@ -135,7 +150,7 @@ monitor_node() {
     elif (( SECONDS - active_at >= stall_timeout )); then
         echo "No daemon scheduling progress for ${stall_timeout}s. Restarting meshtasticd."
     else
-        if [[ "$ready" == true && -n "$supervisor_token" && $SECONDS -ge $announce_at ]]; then
+        if [[ "$ready" == true && "$progressing" == true && -n "$supervisor_token" && $SECONDS -ge $announce_at ]]; then
             refresh_discovery
         fi
         return 0

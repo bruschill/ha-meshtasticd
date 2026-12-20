@@ -1,3 +1,9 @@
+# 0.5.1
+
+- Pause discovery when the radio process stops making progress, even if its TCP port still looks open.
+- Keep the daemon running when the monitor cannot read the Linux TCP table. Resume discovery once the listener is visible again.
+- Retry malformed discovery replies, including invalid discovery IDs and multiple responses in one body.
+
 # 0.5.0
 
 - Restart a stalled daemon if its main thread stops yielding or the TCP listener is missing for 90 seconds. The monitor never opens a second connection.

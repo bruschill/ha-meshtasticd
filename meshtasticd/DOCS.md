@@ -33,7 +33,7 @@ The app and the integration are separate. The integration must include [Supervis
 3. Open **Settings → Devices & services**. For a new gateway, confirm the Meshtastic card. If the endpoint is already configured, expect the existing entry to reconnect without a duplicate card. Leave that entry in place.
 4. On a first install, disconnect and reconnect the radio while choosing nodes. Check that only one setup flow is open. Finish setup and verify that the gateway reconnects after another unplug and replug.
 
-While the gateway is listening, the app refreshes the same discovery announcement every five minutes. This lets Supervisor recover a missed or stale announcement after a restart. Supervisor can ignore duplicates. The app retries rejected or malformed responses after 30 seconds. A discovery failure leaves the gateway running. If it accepts a request but no card appears, check the integration version, existing entries and ignored discoveries. Keep the host port blank.
+While the gateway is listening and responsive to the monitor, the app refreshes the same discovery announcement every five minutes. This lets Supervisor recover a missed or stale announcement after a restart. Supervisor can ignore duplicates. The app retries rejected or malformed responses after 30 seconds. A discovery failure leaves the gateway running. If it accepts a request but no card appears, check the integration version, existing entries and ignored discoveries. Keep the host port blank.
 
 ## 3. Set the region and channels in Home Assistant
 
@@ -63,7 +63,7 @@ The USB stick carries radio identification information. Settings and keys live o
 - With the app still running, unplug the stick. The app stops announcing while the radio is away. Supervisor can retain a setup card. Reconnect before confirming it. Avoid deleting an existing gateway.
 - After a quick reconnect in the same USB port, look for a fresh startup in the log. If two matching USB bridges are present, the monitor stops the daemon until only one remains.
 
-The monitor checks the TCP listener and a Linux counter that changes when the firmware's main thread yields. If either shows no progress for 90 seconds, the monitor stops the daemon and retries after 10 seconds. It never opens a second TCP connection. A quiet mesh is normal. A busy but unresponsive radio can still pass these checks. If restarts repeat, save redacted log lines and check the USB connection and radio profile.
+The monitor checks the TCP listener and a Linux counter that changes when the firmware's main thread yields. If the TCP port is closed or the counter stays unchanged for 90 seconds, the monitor stops the daemon and retries after 10 seconds. Discovery pauses during a stall. If Linux cannot report the listener state, the app pauses discovery and keeps checking the daemon. A failed port check alone does not trigger a restart. It never opens a second TCP connection. A quiet mesh is normal. A busy but unresponsive radio can still pass these checks. If restarts repeat, save redacted log lines and check the USB connection and radio profile.
 
 ## Troubleshooting
 
