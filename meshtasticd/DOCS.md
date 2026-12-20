@@ -35,14 +35,18 @@ The app and the integration are separate. The integration must include [Supervis
 
 If Supervisor rejects a request, the app retries after 30 seconds. If it accepts a request but no card appears, check the integration version, existing entries and ignored discoveries. Keep the host port blank.
 
-## 3. Set the region and channels once
+## 3. Set the region and channels in Home Assistant
+
+Use the web client opened from the **Meshtastic** sidebar in step 2. It shares the integration's connection to the radio. Leave the app's network port blank. You do not need a separate client or a copy of your keys in app options.
 
 1. In the web client, select **Set region** or go to **Radio Config → LoRa → Region**. Choose the [region for the radio’s physical location](https://meshtastic.org/docs/configuration/radio/lora/). Match the modem preset and frequency slot on your other nodes. Save the changes and allow time for a reconnect.
 2. To join an existing mesh, copy the channel share URL from a trusted node. In the web client, choose **Channels → Import**. Paste it into **Channel Set/QR Code URL**. Check each destination slot. Leave **Import LoRa Config** off to keep the radio settings you just chose. Confirm and save. Anyone with the link can read the keys, so keep it private.
 3. For manual setup, open **Channels** and select a slot. Match the channel name and pre-shared key exactly. Keep one primary channel in slot 0. Use secondary slots for additional channels. Save changes.
 4. Recheck the region, preset and frequency slot. With automatic slot selection, a new primary channel name can change the frequency. See [channel settings](https://meshtastic.org/docs/configuration/radio/channels/).
 
-Once configured, the app checks for a USB adapter every two seconds and restarts the daemon when the adapter returns. Home Assistant may take longer to reconnect. Supervisor can remember an announcement while USB is disconnected. If setup fails, plug the radio back in and retry. There is no need to enter your channel keys in the app configuration.
+If your integration offers **Mesh Chat → Channel management from the chat**, you can also edit individual channels in the chat's channel details. Leave this optional setting off unless you want chat users to be able to change the radio's channels.
+
+The app checks for a USB adapter every two seconds and restarts the daemon when the adapter returns. Home Assistant may take longer to reconnect. Supervisor can remember an announcement while USB is disconnected. If setup fails, plug the radio back in and retry.
 
 The USB stick carries radio identification information. Settings and keys live on the computer running the daemon.
 

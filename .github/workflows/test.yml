@@ -1,0 +1,46 @@
+name: Test Tadpole
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Registry path for a manually requested or tagged build
+        type: string
+        default: ""
+
+# Inherit the calling job’s permissions. Only release builds can push.
+jobs:
+  test:
+    name: Simulate on ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          - arch: amd64
+            runner: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+      - name: Build and test the app
+        run: |
+          bash -n meshtasticd/run.sh
+          uv run tests/smoke.py
+          test "$(docker image inspect --format '{{.Architecture}}' ha-meshtasticd:test)" = "${{ matrix.arch }}"
+      - name: Stage the tested image for the manifest
+        if: inputs.image != ''
+        env:
+          TOKEN: ${{ github.token }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag ha-meshtasticd:test "$IMAGE:build-$GITHUB_RUN_ID-${{ matrix.arch }}"
+          docker push "$IMAGE:build-$GITHUB_RUN_ID-${{ matrix.arch }}"

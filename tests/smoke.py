@@ -12,6 +12,7 @@ from threading import Event
 from uuid import uuid4
 
 import yaml
+from meshtastic.protobuf import channel_pb2, config_pb2
 from meshtastic.tcp_interface import TCPInterface
 from pubsub import pub
 
@@ -151,11 +152,11 @@ def main():
     assert manifest["discovery"] == ["meshtastic"]
     assert manifest["usb"] and manifest["ports"] == {"4403/tcp": None}
     assert not any(manifest.get(k) for k in ("host_network", "full_access", "privileged"))
-    assert manifest["slug"] == "meshtasticd" and "aarch64" in manifest["arch"]
+    assert manifest["slug"] == "meshtasticd" and set(manifest["arch"]) == {"aarch64", "amd64"}
     profile = yaml.safe_load((APP / "meshtasticd.yaml").read_text())
     assert profile["Lora"]["Module"] == "auto"
     assert profile["General"]["APIPort"] == 4403
-    docker("build", "-q", "-t", IMAGE, str(APP), timeout=300)
+    docker("build", "--provenance=false", "-q", "-t", IMAGE, str(APP), timeout=600)
     print("PASS: manifest and build")
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -179,7 +180,26 @@ def main():
         with simulator(folder) as client:
             assert client.myInfo.my_node_num == node_id
             assert client.getMyNodeInfo()["user"]["longName"] == "Tadpole test"
+            # Exercise the same radio settings the HA web client edits, on the simulator only.
+            node = client.localNode
+            channel = node.channels[1]
+            channel.role = channel_pb2.Channel.SECONDARY
+            channel.settings.name = "Test"
+            channel.settings.psk = bytes(range(16))
+            node.writeChannel(1)
+            node.localConfig.lora.region = config_pb2.Config.LoRaConfig.US
+            node.writeConfig("lora")
+            time.sleep(2)
         print("PASS: owner and node ID survived container replacement")
+        with simulator(folder) as client:
+            assert client.myInfo.my_node_num == node_id
+            assert client.localNode.localConfig.lora.region == config_pb2.Config.LoRaConfig.US
+            restored = client.localNode.channels[1]
+            assert restored.role == channel_pb2.Channel.SECONDARY
+            assert restored.settings.name == "Test"
+            assert restored.settings.psk == bytes(range(16))
+        assert (data / "options.json").read_text() == "{}"
+        print("PASS: region and secondary channel survived container replacement")
 
 
 if __name__ == "__main__":

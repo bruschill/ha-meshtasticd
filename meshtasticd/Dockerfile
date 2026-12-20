@@ -1,5 +1,7 @@
 # Meshtastic's multi-architecture Debian beta, 2.7.26.54e0d8d.
 FROM meshtastic/meshtasticd@sha256:23e92b1331a3a471eaef0c63cbca4365ca40b3111a9781cfdbe5a5114e5773d4
+LABEL org.opencontainers.image.source="https://github.com/bruschill/ha-meshtasticd" \
+      org.opencontainers.image.description="Meshtasticd for MeshTadpole on Home Assistant OS"
 
 # Supervisor discovery uses its internal HTTP endpoint.
 RUN apt-get update && apt-get install -y --no-install-recommends curl && \
