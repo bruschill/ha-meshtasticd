@@ -20,7 +20,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
-from haos_integration import test_integration
 from smoke import APP, configure_test_radio, connect, verify_settings
 
 V070 = "196b91b4bf5d1c3e6555c2e0953630ddfc7b4cf9"
@@ -254,6 +253,9 @@ def exercise(g):
     wait(rebooted, "HAOS reboot", 360)
     verify()
     print("PASS: automatic startup, settings and discovery after a guest reboot")
+
+    # Keep the VM-only HTTP dependencies out of the smoke runner's import check.
+    from haos_integration import test_integration
 
     # From here on the integration owns the only TCP connection.
     test_integration(g, node, CONTAINER, wait)
