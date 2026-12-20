@@ -51,9 +51,15 @@ The last stage installs the [upstream integration with Supervisor discovery](htt
 
 For a physical USB test on Apple silicon, see the [Mac test instructions and hardware report](tests/macos/README.md). The optional QEMU patch is confined to the test VM.
 
+### Check discovery with a different integration version
+
+Use a disposable guest and a simulated radio. Change the pinned `INTEGRATION` commit in `tests/haos_integration.py` locally. Check that the integration still logs `Reconnect finished` from the same logger after configuration and that the setup steps still match. Run `uv run tests/haos.py` and record the commit with the results. Test a published release through Marketplace or HACS separately.
+
+For an interactive test, use [the connection guide](meshtasticd/DOCS.md#2-connect-home-assistant). Start with the stick disconnected and the integration installed. Attach the antenna, connect the stick and check for one discovery card. Disconnect and reconnect while choosing nodes. Finish the original setup flow and confirm another reconnect restores that same gateway. Keep the host port closed throughout.
+
 ## Changes
 
 - Keep the host port closed by default. Avoid new privileges or a second TCP client.
 - Include a regression test for a bug fix and update user instructions when behavior changes.
 - Review the upstream release notes, USB profiles and image digest together for daemon updates. A passing build alone cannot establish radio compatibility.
-- Leave version changes and image publication to the maintainer. See the [release procedure](README.md#prebuilt-images).
+- Leave version changes and image publication to the maintainer. See the [1.0 release checklist](RELEASE.md).

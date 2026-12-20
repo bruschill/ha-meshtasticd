@@ -1,26 +1,21 @@
 # MeshTadpole for Home Assistant OS
 
-Run a USB MeshTadpole on the same Raspberry Pi as Home Assistant OS. This app runs `meshtasticd`. The separate [Meshtastic integration](https://github.com/meshtastic/home-assistant) connects to it over TCP to provide devices, sensors, messages and automations.
+Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This app runs the radio using `meshtasticd`. The separate [Meshtastic integration](https://github.com/meshtastic/home-assistant) adds devices, sensors, messages and automations to Home Assistant.
 
-**Plug in after boot.** Enable **Start on boot**. Confirm the gateway once if your integration supports [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). Otherwise use manual TCP setup. The app waits for the USB stick and restarts the daemon when you reconnect it. Home Assistant may take longer to reconnect. The app keeps its settings when the stick is removed.
-
-**Before upgrading**, [back up the app](meshtasticd/DOCS.md#5-backup-and-recovery) and connect your original radio. The app remembers the USB product and serial. From 0.9.1, it also protects settings written during an interrupted first start. Home Assistant briefly stops the radio during app backups.
+**You need** a 64-bit Home Assistant OS host, administrator access, one factory-configured MeshTadpole and its antenna. You can do the setup in Home Assistant without SSH.
 
 ## Install from GitHub
 
 [![Add this repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbruschill%2Fha-meshtasticd)
 
-Use the button above or follow these steps in Home Assistant OS.
+1. Add the repository with the button above or paste `https://github.com/bruschill/ha-meshtasticd` into **Settings → Apps → Install app → ⋮ → Repositories**. Install **Meshtasticd for MeshTadpole**.
+2. Keep protection mode on and the host port blank. Turn on **Start on boot** and start the app. Attach the antenna, then plug in the stick. Check **Log** for `Meshtastic TCP gateway listening`.
+3. Install **Meshtastic** from **Settings → Marketplace** or HACS and restart Home Assistant. Open **Settings → Devices & services**. Confirm the discovered gateway if offered. For integration v0.9.0, add **Meshtastic → TCP/IP** manually using host `23305127-meshtasticd` and port `4403`.
+4. Select your node, turn on **Enable Web Client** and leave the TCP proxy off. As an administrator, open **Meshtastic → Open** from the sidebar to [set the region and channels](meshtasticd/DOCS.md#3-set-the-region-and-channels-in-home-assistant).
 
-1. Open **Settings → Apps → Install app → ⋮ → Repositories**.
-2. Paste `https://github.com/bruschill/ha-meshtasticd` and select **Add**. Use this exact URL without a trailing slash, `.git` or a branch suffix.
-3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the firmware and runtime images and builds the app. The first build also compiles three support libraries.
-4. Attach the antenna before plugging in the Tadpole. Leave the host port blank, keep protection mode enabled and start the app. Check **Log** for radio detection. Enable **Start on boot**.
-5. Install the [Meshtastic integration](https://github.com/meshtastic/home-assistant) separately and restart Home Assistant. With [Supervisor discovery support](https://github.com/meshtastic/home-assistant/pull/326), go to **Settings → Devices & services** and confirm the discovered gateway. Older integration versions require manual TCP setup using the hostname in the app's Info tab and port `4403`.
+**Already installed?** [Back up the app before updating](meshtasticd/DOCS.md#5-backup-and-recovery). Keep your original stick and integration entry. The app stores settings and keys on the host. It restarts the radio software automatically when you reconnect the stick.
 
-**Set the region and channels in Home Assistant.** Enable **Web Client** in the Meshtastic integration options. As an administrator, open **Meshtastic → Open** in the sidebar. Use **Radio Config → LoRa → Region** and **Channels → Import**. The web client shares the integration's radio connection. Keep the host port blank.
-
-[Set up the radio, verify the connection and troubleshoot](meshtasticd/DOCS.md).
+[Installation guide](meshtasticd/DOCS.md) · [No discovery card?](meshtasticd/DOCS.md#no-discovery-card) · [Troubleshooting](meshtasticd/DOCS.md#troubleshooting)
 
 ## Scope
 
@@ -32,17 +27,9 @@ Use the button above or follow these steps in Home Assistant OS.
 
 ## Development
 
-With Docker and [uv](https://docs.astral.sh/uv/) installed, run from the root of a Git clone that includes the 0.5.1 commit:
+[Contributing](CONTRIBUTING.md) covers local checks, the 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) tests ARM64 and AMD64 images. The VM tests setup, upgrades, backup restore, reboot, the real integration’s discovery prompt and two simulated USB reconnects with the web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
 
-```sh
-uv run tests/smoke.py
-```
-
-The test builds the app, simulates USB insertion, removal, reconnection and multiple adapters, and checks daemon recovery. A temporary HTTP server simulates stale records, redirects, errors and Supervisor restarts. Tests stop the daemon mid-run, remove the listener and reconnect a client without restarting the app. The Meshtastic Python client connects on a random loopback port and verifies that the node identity, region and secondary channel survive container replacement. The test builds the actual 0.5.1 source and exercises upgrades, backup copies, rollback and damaged data on temporary directories. This checks the app data, not Supervisor’s backup archive format. No USB hardware is attached.
-
-[GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) checks the app manifest and shell scripts, then runs the simulator on native ARM64 and AMD64 runners for pull requests and pushes to main. A separate [HAOS test](CONTRIBUTING.md#home-assistant-os-tests) boots a disposable VM with real Supervisor and Core. It covers a clean install, an upgrade from 0.7.0 through 0.8.0, 0.9.0 and 0.9.1, discovery, backup and restore, and automatic startup after reboot. The radio is simulated. The [hardware checklist](meshtasticd/DOCS.md) covers the separate Supervisor install, physical Tadpole and radio tests.
-
-See [Contributing](CONTRIBUTING.md) for local checks. Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change. The app keeps its USB access limited to the Supervisor USB mapping, which exposes the entire raw USB bus.
+Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change.
 
 ### Runtime permissions and scanning
 
@@ -60,13 +47,4 @@ On every tested build and each Thursday, [Grype](https://github.com/anchore/scan
 
 Home Assistant builds from source. Before 1.0, the test jobs build both architectures without uploading images. Manual runs of **Test and build Tadpole** run the same tests. To keep a local image, run `docker build -t ha-meshtasticd:local meshtasticd` on the target architecture.
 
-For the first public release, review the image contents and treat every registry upload as public. The workflow requires all of the following before it can push any image.
-
-- The repository variable `TADPOLE_PUBLISH_IMAGES` is explicitly set to `true`.
-- A pushed Git tag matches `vX.Y.Z` and the version in `meshtasticd/config.yaml`. Only stable versions starting at 1.0.0 qualify.
-- The Home Assistant OS lifecycle test passes on the tagged commit before either architecture can upload.
-- The simulator and image scan pass on the architecture being uploaded. Both builds must succeed before the combined image is published.
-
-Verify that both platforms can pull `ghcr.io/bruschill/ha-meshtasticd:X.Y.Z` without credentials before adding `image: ghcr.io/bruschill/ha-meshtasticd` on the default branch. Use a new version for each release. Publish and verify the tagged image before merging each version bump.
-
-For a daemon update, review the upstream release and radio profiles, change the digest and version check in the Dockerfile, run the tests and bump the app version in `config.yaml`. Back up the installed app before upgrading.
+Follow the [1.0 release checklist](RELEASE.md) before tagging a version or enabling downloads from GitHub Container Registry. It covers approval, anonymous pulls on both platforms, installation checks and rollback.

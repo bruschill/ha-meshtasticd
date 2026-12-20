@@ -1,71 +1,80 @@
 # Set up your MeshTadpole
 
-This app runs one USB MeshTadpole as a Meshtastic node on Home Assistant OS. The Meshtastic integration provides the controls and sensors. You can run both on the same Pi.
+The **Meshtasticd for MeshTadpole** app runs the USB radio. The **Meshtastic** integration connects Home Assistant to that radio. Install both on the same Home Assistant OS host. You can complete setup in the browser.
+
+You’ll need an administrator account, 64-bit Home Assistant OS on a Raspberry Pi or an x86-64 computer, and one factory-configured MeshTadpole with its antenna. Disconnect other CH341 SPI adapters. Keep the antenna attached whenever the radio has power.
+
+**Upgrading?** [Back up the app](#5-backup-and-recovery) first. Keep the original stick and existing integration entry. Choose **Check for updates** in the app store and update the existing app.
+
+**Switching from a local copy?** A local copy and a repository installation have separate settings and keys. Back up and stop the local copy before starting the repository copy. Keep the stopped copy until you verify the replacement.
 
 ## 1. Install from the app store
 
-Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Disconnect other CH341 SPI adapters during setup so the daemon can select the correct device.
-
 1. Open **Settings → Apps → Install app → ⋮ → Repositories**.
-2. Paste `https://github.com/bruschill/ha-meshtasticd` and select **Add**. Use this exact URL without a trailing slash, `.git` or a branch suffix.
-3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the firmware and runtime images and compiles three support libraries. Allow extra time for the first build.
-4. Attach the antenna before plugging in the Tadpole. Leave the host port blank, keep protection mode enabled and start the app. Check **Log** for radio detection.
+2. Paste `https://github.com/bruschill/ha-meshtasticd` and select **Add**. Use the exact URL so the internal hostname matches the one below.
+3. Close the dialog. Under **MeshTadpole for Home Assistant**, open **Meshtasticd for MeshTadpole** and select **Install**. Allow extra time for the first installation when Home Assistant builds the app from source.
+4. Leave the network host port blank and protection mode on. Enable **Start on boot** and select **Start**. Open **Log**. With the stick disconnected, expect `Waiting for MeshTadpole USB`.
+5. Attach the antenna, then plug the stick into the host. Look for `CH341 SPI device detected`, a radio product and finally `Meshtastic TCP gateway listening on port 4403`. The last message means you can connect the integration.
 
-Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the radio family and **Meshtastic TCP gateway listening**. A **Loaded** line identifies a recognized profile. A CH341 bridge alone does not identify a radio. The app can stay running while the radio is absent.
-
-Some factory MeshTadpoles appear as **MESHTOAD** and load the **MeshToad E22** profile. Linux can show a blank USB product name on these devices. From 0.9.0 the app checks the factory label directly if needed. Leave the factory programming intact.
-
-**Updating an existing installation?** Back up the app first. Leave only the original radio connected. Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. See [backup and recovery](#5-backup-and-recovery) before changing radios.
-
-**Already installed a local copy?** Back it up and stop it before starting the repository version. These are separate installations with separate data. The new app starts with fresh settings and keys. Keep the local copy until you verify the replacement. To switch back, stop the new app before starting the local one.
+Some factory sticks report **MESHTOAD** and load the **MeshToad E22** profile. This is expected. Leave the factory programming intact. If the gateway never starts, see [Troubleshooting](#troubleshooting).
 
 ## 2. Connect Home Assistant
 
-1. Install [Meshtastic](https://github.com/meshtastic/home-assistant) from **Settings → Marketplace** or HACS and restart Home Assistant. The current integration lists Home Assistant Core 2026.12.2 or later as its minimum.
-2. Open **Settings → Devices & services**. If your integration includes [PR #326](https://github.com/meshtastic/home-assistant/pull/326), confirm the discovered gateway and continue to step 4. If you already configured the gateway, keep the existing entry.
-3. If no card appears, select **Add integration → Meshtastic → TCP**. Use host `23305127-meshtasticd` and port `4403` for the GitHub URL above. For a manual install from the local apps folder, use `local-meshtasticd`. Leave the TCP proxy off.
-4. Turn on **Enable Web Client** in the integration options. As a Home Assistant administrator, open **Meshtastic** in the sidebar and select **Open** on your gateway. Reload the page if the sidebar entry is missing.
+Install [Meshtastic](https://github.com/meshtastic/home-assistant#installation) from **Settings → Marketplace** or HACS, then restart Home Assistant. Check the integration’s minimum Core version before you install. [Integration v0.9.0](https://github.com/meshtastic/home-assistant/blob/v0.9.0/hacs.json) requires Core 2026.12.2 or later.
 
-### Test automatic discovery
+Open **Settings → Devices & services** and choose one path.
 
-The app and the integration are separate. The integration must include [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). Version 0.9.0 of the integration lacks this feature.
+| What you see | What to do |
+| --- | --- |
+| Your gateway is already configured | Keep that entry. Let it reconnect, then use its options to enable the web client. |
+| A discovered Meshtastic gateway | Confirm the host and port on the card. This requires an integration build with [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). |
+| No card, including on integration v0.9.0 | Choose **Add integration → Meshtastic → TCP/IP** and enter the host and port below. |
 
-1. Back up Home Assistant before testing an unreleased integration. If testing a source checkout, replace `/config/custom_components/meshtastic` with the `meshtastic` folder from its `custom_components` directory. Keep any old copy outside `custom_components`. Restart Home Assistant.
-2. Start this app with the USB stick disconnected. Attach the antenna and plug in the stick. Look for **Announced Meshtastic gateway to Supervisor** in the app log. This means Supervisor accepted the announcement.
-3. Open **Settings → Devices & services**. For a new gateway, confirm the Meshtastic card. If the endpoint is already configured, expect the existing entry to reconnect without a duplicate card. Leave that entry in place.
-4. On a first install, disconnect and reconnect the radio while choosing nodes. Check that only one setup flow is open. Finish setup and verify that the gateway reconnects after another unplug and replug.
+| Installation | Host | Port |
+| --- | --- | --- |
+| GitHub repository from step 1 | `23305127-meshtasticd` | `4403` |
+| Local apps folder | `local-meshtasticd` | `4403` |
 
-While the gateway is listening and responsive to the monitor, the app refreshes the same discovery announcement every five minutes. This lets Supervisor recover a missed or stale announcement after a restart. Supervisor can ignore duplicates. The app retries rejected or malformed responses after 30 seconds. A discovery failure leaves the gateway running. If it accepts a request but no card appears, check the integration version, existing entries and ignored discoveries. Keep the host port blank.
+For another repository URL, copy the hostname from the app’s **Info** tab. Port `4403` is internal. Leave the app’s host port blank. The radio accepts one direct connection, so close any other direct client before setup.
+
+### Finish setup
+
+1. Select your local node. You can add other nodes later. Choose your notification preferences.
+2. Turn on **Enable Web Client** to configure the radio from Home Assistant. Leave **Enable TCP Proxy** off. Choose whether to enable **Mesh Chat** and finish setup.
+3. Confirm that one Meshtastic gateway shows **Connected**. As an administrator, open **Meshtastic** in the sidebar and select **Open** on that gateway.
+
+The [web client](https://github.com/meshtastic/home-assistant#meshtastic-web-client) shares the integration’s connection and gives administrators full radio control. Its URL contains an access token. Keep the URL private. **Mesh Chat** is a separate messaging panel.
 
 ## 3. Set the region and channels in Home Assistant
 
-Use the web client opened from the **Meshtastic** sidebar in step 2. It shares the integration's connection to the radio. Leave the app's network port blank. You do not need a separate client or a copy of your keys in app options.
+Use the web client from [step 2](#finish-setup). Set the region first, then either import your channels or enter them manually.
 
-1. In the web client, select **Set region** or go to **Radio Config → LoRa → Region**. Choose the [region for the radio’s physical location](https://meshtastic.org/docs/configuration/radio/lora/). Match the modem preset and frequency slot on your other nodes. Save the changes and allow time for a reconnect.
+1. Setting the region can start radio transmissions. With the antenna attached, select **Set region** or go to **Radio Config → LoRa → Region**. Choose the [region for the radio’s physical location](https://meshtastic.org/docs/configuration/radio/lora/). Match the modem preset and frequency slot on your other nodes. Save the changes and allow time for a reconnect.
 2. To join an existing mesh, copy the channel share URL from a trusted node. In the web client, choose **Channels → Import**. Paste it into **Channel Set/QR Code URL**. Check each destination slot. Leave **Import LoRa Config** off to keep the radio settings you just chose. Confirm and save. Anyone with the link can read the keys, so keep it private.
 3. For manual setup, open **Channels** and select a slot. Match the channel name and pre-shared key exactly. Keep one primary channel in slot 0. Use secondary slots for additional channels. Save changes.
 4. Recheck the region, preset and frequency slot. With automatic slot selection, a new primary channel name can change the frequency. See [channel settings](https://meshtastic.org/docs/configuration/radio/channels/).
 
 If your integration offers **Mesh Chat → Channel management from the chat**, you can also edit individual channels in the chat's channel details. Leave this optional setting off unless you want chat users to be able to change the radio's channels.
 
-The app checks for a USB adapter every two seconds and restarts the daemon when the adapter returns. Home Assistant may take longer to reconnect. Supervisor can remember an announcement while USB is disconnected. If setup fails, plug the radio back in and retry.
-
-The USB stick carries radio identification information. Settings and keys live on the computer running the daemon.
+After saving, wait for the gateway to reconnect. Reopen the web client and verify that the region, preset and channel names persisted. Save a [backup](#5-backup-and-recovery). The settings and keys live in the app’s data on the host.
 
 ## 4. Verify on the Pi
 
-- Confirm that Home Assistant shows your local node. Record its node ID and set a recognizable node name.
-- Use a second node to send a test message on a shared private channel. Confirm the message and sender appear in Home Assistant. Send a reply and check it arrives. Also send an encrypted direct message in each direction. An [upstream report](https://github.com/meshtastic/firmware/issues/12260) describes outgoing direct messages failing on a simulated Linux node with the pinned firmware. Record whether the physical radio reproduces it.
-- Unplug the USB stick, wait for the waiting message, then plug it back in. Restart the app and confirm that the node ID, name, region and channels are unchanged. Verify that the integration reconnects.
-- Include the app in a Home Assistant backup. Protect the backup because the app's persistent `/data/node` directory contains private keys and channel settings. Uninstalling the app can erase these files.
+1. Confirm that Home Assistant shows one connected gateway. Record the node ID privately so you can recognize it after a restart.
+2. With both antennas attached, send a short test message on a shared private channel from a second node. Confirm the sender and text in Home Assistant. Reply on the same channel and check the receiving device.
+3. Test encrypted direct messages separately in both directions. Verify the actual text on the receiving device even if the delivery indicator is delayed. See [message troubleshooting](#messages-and-the-web-client).
+4. Unplug just the stick, wait for `Waiting for MeshTadpole USB`, then reconnect it. The app checks USB every two seconds. Allow extra time for Home Assistant to reconnect. Verify that the same gateway, node ID, region and channels return without a second setup card.
 
 ### Recovery checks
 
+- Restart the app. Confirm the original gateway returns and retains its settings.
 - Restart Home Assistant Core with the radio connected. Confirm the existing gateway returns and another message goes through. Restart Supervisor separately and check again after the next discovery refresh. Do these checks when a brief service interruption is acceptable.
 - With the app still running, unplug the stick. The app stops announcing while the radio is away. Supervisor can retain a setup card. Reconnect before confirming it. Avoid deleting an existing gateway.
 - After a quick reconnect in the same USB port, look for a fresh startup in the log. If two matching USB bridges are present, the monitor stops the daemon until only one remains.
 
-The monitor checks the TCP listener and a Linux counter that changes when the firmware's main thread yields. If the TCP port is closed or the counter stays unchanged for 90 seconds, the monitor stops the daemon and retries after 10 seconds. Discovery pauses during a stall. If Linux cannot report the listener state, the app pauses discovery and keeps checking the daemon. A failed port check alone does not trigger a restart. It never opens a second TCP connection. A quiet mesh is normal. A busy but unresponsive radio can still pass these checks. If restarts repeat, save redacted log lines and check the USB connection and radio profile.
+The app checks the TCP listener and whether the radio software is still making progress. If either check detects a stall for 90 seconds, the app stops the radio software and retries after 10 seconds. If Linux cannot report the listener state, discovery pauses while the monitor keeps checking. The monitor never opens a second radio connection.
+
+A quiet mesh is normal. These checks cannot confirm message delivery. Use a second radio to verify the connection.
 
 ## 5. Backup and recovery
 
@@ -101,11 +110,23 @@ The app only prints selected events. It suppresses raw firmware output at every 
 
 **Running** means the app is monitoring USB. It can be waiting for the radio or protecting damaged settings. Check the log at **info** level for **Meshtastic TCP gateway listening** to confirm the gateway is ready.
 
-From 0.8.0 the app prefers the local Supervisor API socket for discovery. Older hosts can still use the Supervisor token. The Meshtastic integration must also support discovery to offer setup in Home Assistant.
+[No discovery card](#no-discovery-card) · [USB or startup issues](#usb-and-startup) · [Saved settings](#saved-settings) · [Messages and the web client](#messages-and-the-web-client)
+
+### No discovery card
+
+1. Open the app’s **Log**. If you see `Waiting for MeshTadpole USB` instead of a listening gateway, [check USB first](#usb-and-startup).
+2. Look for `Announced Meshtastic gateway to Supervisor`. This means Supervisor accepted the announcement. The app refreshes it every five minutes while the gateway is ready. If you see `Supervisor discovery failed`, the app retries after 30 seconds. You can still use [manual TCP/IP setup](#2-connect-home-assistant).
+3. In **Settings → Devices & services**, check existing and ignored entries. A configured gateway should reconnect without another card. If you ignored the discovery, stop ignoring it. Check the **integration** version separately from the app version. Integration v0.9.0 needs manual setup.
+4. If the card opens but setup fails, make sure the radio is plugged in and listening. Supervisor can retain a card while USB is disconnected. Close other direct clients, check the host and port in [step 2](#2-connect-home-assistant) and retry.
+
+The radio’s TCP interface grants control without a login. Keep the host port blank and the TCP proxy off. Never forward port `4403` to the internet.
+
+### USB and startup
 
 | Symptom | What to check |
 | --- | --- |
 | Missing from the app store | Verify the repository URL, select **Check for updates**, refresh the page and inspect **Settings → System → Logs → Supervisor**. |
+| Installation fails | Check **Settings → System → Logs → Supervisor** for the first download or build error. Check internet access and available storage, then retry. Keep existing app data. |
 | Stuck in Starting on 0.7.0 | Back up the app and update to 0.8.0 or later. The new health check runs even without USB. |
 | Waiting for MeshTadpole USB or cannot open the CH341 bridge | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
 | Multiple CH341 SPI devices found | Disconnect all other adapters with USB ID `1a86:5512`. The app pauses to avoid selecting the wrong one. |
@@ -113,11 +134,30 @@ From 0.8.0 the app prefers the local Supervisor API socket for discovery. Older 
 | USB radio profile unavailable or invalid radio identity | Confirm the hardware revision and factory programming with the vendor. The pinned daemon must also have a matching radio profile. |
 | USB transfer stalled | Check the cable and power, then reconnect the radio. If using a VM, check that the host can forward USB data. Reading the model alone does not prove the radio is reachable. |
 | Cannot identify this USB radio | The app retries a temporary USB label read error after one second. If access still fails or the serial is missing, it keeps checking every 10 seconds. Check USB access if this persists. An invalid factory label pauses startup until you reconnect the stick. |
+| USB inventory unavailable | Check the app’s USB access and the host’s hardware list. Leave protection mode on. |
+| Repeated watchdog restarts | Look for a missing TCP listener or stalled daemon. Check USB power, disconnect other SPI adapters and verify the profile before restarting the app. |
+| Cannot inspect TCP listeners | The app pauses discovery while it cannot check the listener. If this persists, record the app and OS versions and report it. |
+
+### Saved settings
+
+| Symptom | What to check |
+| --- | --- |
+| Cannot save radio settings | Check storage space and app data permissions. Preserve your last good backup. Verify changes after a restart. |
 | Different USB radio | Reconnect the original stick. Keep the backup. |
 | Settings checker failed | Keep the app data. Check for an update and report your app version and Pi model if the error persists. |
 | Missing or invalid saved preferences | On a Pi 4 running 0.9.0 or 0.9.1, back up the app and update to 0.9.2 or later first. A checker crash can trigger this warning. If the warning persists, stop the app and restore the last known-good app backup. Avoid deleting individual files. |
-| Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |
-| Connection failed | Check the app log first. Use TCP with port `4403` and the host shown in the app's **Info** tab. The [repository ID](https://developers.home-assistant.io/docs/apps/repository/#the-repository-id) varies with the URL. Close other direct clients. The integration's built-in web client shares the connection. |
-| No messages | Check region, frequency slot, preset and channel keys on both nodes. Test at short range with antennas connected. |
 
-The TCP API grants control of the radio without a login. Leave the optional host port blank for normal use. Do not forward it to the internet. Treat logs and web client links as sensitive.
+### Messages and the web client
+
+| Symptom | What to check |
+| --- | --- |
+| The sidebar item is missing | Confirm **Enable Web Client** is on for this gateway. Sign in as an administrator and reload Home Assistant. |
+| An old web client link fails | Open **Meshtastic → Open** again. The link expires and a Home Assistant restart invalidates it. |
+| The web client stalls after reconnecting | Wait for the gateway to reload its settings, then reopen the client from the sidebar. Close any separate client using port `4403`. |
+| Connected but no messages | With both antennas attached, check the region, modem preset and actual frequency slot on both radios. Compare the channel name and key privately. Test at short range. |
+| The sender still shows a pending acknowledgement | Check the receiving radio before resending. A missing receipt alone cannot tell you whether a message arrived. Track [the web client update](https://github.com/meshtastic/home-assistant/pull/328) for the delivery indicator fix. |
+| Channel messages work but direct messages fail | Check that each radio knows the other node and its [public key](https://meshtastic.org/docs/overview/encryption/). Test each direction separately. An [upstream firmware report](https://github.com/meshtastic/firmware/issues/12260) covers outgoing direct messages on a simulated Linux node. |
+
+### Report a problem
+
+[Open a public issue](https://github.com/bruschill/ha-meshtasticd/issues/new?template=bug.yml) with the host model, app, OS, Supervisor, Core and integration versions. Describe the last successful step, what happened next and whether reconnecting helped. Include only relevant, redacted log lines. Omit names, node IDs, USB serials, locations, message text, keys, tokens, channel links, web client URLs and backups.
