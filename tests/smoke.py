@@ -435,6 +435,19 @@ def main():
     assert profile["General"]["APIPort"] == 4403
     docker("build", "--provenance=false", "-q", "-t", IMAGE, str(APP), timeout=600)
     print("PASS: manifest and build")
+    # Check the shipped image, including the libraries the daemon loads indirectly.
+    runtime = docker("run", "--rm", "--network=none", IMAGE, "bash", "-ec", """
+        apk info -e libcurl-minimal
+        curl --version | grep -w UnixSockets
+        libs=$(LD_TRACE_LOADED_OBJECTS=1 /usr/bin/meshtasticd)
+        grep -F 'libcurl.so.4 => /usr/lib/libcurl.so.4 ' <<< "$libs"
+        if grep -Eq 'not found|libcurl-gnutls|libkrb5|libsqlite3|libxml2' <<< "$libs"; then exit 1; fi
+        for pkg in libgpiod3 libi2c0; do test -s /var/lib/dpkg/status.d/$pkg; done
+        for pkg in orcania yder ulfius; do cat /usr/share/doc/$pkg/version; done
+        apk info -v | grep -E '^(glibc-[0-9]+[.][0-9]+-|libcurl-minimal-)'
+    """)
+    print(runtime.stdout.strip())
+    print("PASS: minimal curl, Supervisor socket support and firmware library inventory")
     compiler = docker("build", "--provenance=false", "-q", "--target", "probe", str(APP), timeout=600).stdout.strip()
     script = Path(__file__).resolve().with_name("usb-probe.sh")
     print(docker("run", "--rm", "--network=none", "-v", f"{script}:/check.sh:ro",

@@ -6,21 +6,60 @@ RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev l
 COPY tadpole-product.c /tmp/
 RUN gcc -Os -Wall -Wextra -Werror -o /tadpole-product /tmp/tadpole-product.c
 
-FROM base
+# Use Debian's signed source indexes to match the firmware's library versions.
+# The original Ulfius links against Debian's older GnuTLS variant of libcurl.
+FROM probe AS sources
+WORKDIR /src
+RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends dpkg-dev libgpiod3 libi2c0 && \
+    apt-get source orcania yder ulfius && \
+    mkdir -p /radio/usr/lib /radio/usr/share/doc /radio/var/lib/dpkg/status.d && \
+    cp -a /usr/lib/*/libgpiod.so.3* /usr/lib/*/libi2c.so.0* /radio/usr/lib/ && \
+    for pkg in libgpiod3 libi2c0; do \
+        dpkg-query -s "$pkg" > "/radio/var/lib/dpkg/status.d/$pkg" && \
+        cp -a "/usr/share/doc/$pkg" /radio/usr/share/doc/ || exit 1; \
+    done
+
+FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS wolfi
+FROM wolfi AS libraries
+RUN apk upgrade --no-cache && apk add --no-cache build-base cmake curl-dev gnutls-dev jansson-dev libmicrohttpd-dev pkgconf zlib-dev
+COPY --from=sources /src/ /src/
+WORKDIR /src
+# The older Orcania source predates const-qualified string returns in glibc.
+# Preserve its warnings while compiling only these three shared libraries.
+RUN set -eu; for pkg in orcania yder ulfius; do \
+        cd /src/"$pkg"-*/; \
+        flags=""; \
+        if [ "$pkg" = orcania ]; then flags=-Wno-error=discarded-qualifiers; fi; \
+        cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+            -DCMAKE_C_FLAGS="$flags" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DWITH_JOURNALD=OFF; \
+        cmake --build build -j2; \
+        cmake --install build; \
+        install -D debian/copyright "/radio/usr/share/doc/$pkg/copyright"; \
+        head -1 debian/changelog > "/radio/usr/share/doc/$pkg/version"; \
+    done
+RUN mkdir -p /radio/usr/lib && cp -a /usr/lib/liborcania.so.* /usr/lib/libyder.so.* /usr/lib/libulfius.so.* /radio/usr/lib/
+
+FROM wolfi
+# Keep the patched glibc build and use curl without LDAP, Kerberos or SQLite.
+RUN apk upgrade --no-cache && apk add --no-cache \
+    'glibc>=2.44-r38' 'libcurl-minimal>=8.24.0-r0' curl bash coreutils findutils gawk grep jq protoc setpriv \
+    gnutls jansson libcrypto3 libmicrohttpd libsdl2 libstdc++ libusb libuv yaml-cpp zlib
+
 LABEL org.opencontainers.image.source="https://github.com/bruschill/ha-meshtasticd" \
       org.opencontainers.image.description="Meshtasticd for MeshTadpole on Home Assistant OS"
 
-# curl and jq handle discovery. protoc checks stored preferences before startup.
-# Refresh Debian packages inherited from the pinned firmware image.
-RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends && \
-    apt-get install -y --no-install-recommends curl jq protobuf-compiler && \
-    rm -rf /var/lib/apt/lists/*
-
+COPY --from=sources /radio/ /
+COPY --from=libraries /radio/ /
+COPY --from=base /usr/bin/meshtasticd /usr/bin/
+COPY --from=base /etc/meshtasticd/ /etc/meshtasticd/
 COPY meshtasticd.yaml /etc/meshtasticd/config.yaml
 COPY --from=probe /tadpole-product /usr/local/bin/
 COPY run.sh /usr/local/bin/start-meshtasticd
-RUN command -v setpriv && test "$(meshtasticd --version)" = "2.7.26.54e0d8d" && \
+RUN command -v setpriv && command -v protoc && command -v stdbuf && \
+    test "$(LD_BIND_NOW=1 meshtasticd --version)" = "2.7.26.54e0d8d" && \
     test -s /etc/meshtasticd/available.d/lora-usb-meshtoad-e22.yaml && \
     test -s /etc/meshtasticd/available.d/lora-usb-meshstick-1262.yaml && \
     chmod 0755 /usr/local/bin/start-meshtasticd

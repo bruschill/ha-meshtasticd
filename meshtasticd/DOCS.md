@@ -8,7 +8,7 @@ Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Discon
 
 1. Open **Settings → Apps → Install app → ⋮ → Repositories**.
 2. Paste `https://github.com/bruschill/ha-meshtasticd` and select **Add**. Use this exact URL without a trailing slash, `.git` or a branch suffix.
-3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the base image and builds the app.
+3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the firmware and runtime images and compiles three support libraries. Allow extra time for the first build.
 4. Attach the antenna before plugging in the Tadpole. Leave the host port blank, keep protection mode enabled and start the app. Check **Log** for radio detection.
 
 Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the radio family and **Meshtastic TCP gateway listening**. A **Loaded** line identifies a recognized profile. A CH341 bridge alone does not identify a radio. The app can stay running while the radio is absent.

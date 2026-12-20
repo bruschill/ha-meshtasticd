@@ -14,7 +14,7 @@ Use the button above or follow these steps in Home Assistant OS.
 
 1. Open **Settings → Apps → Install app → ⋮ → Repositories**.
 2. Paste `https://github.com/bruschill/ha-meshtasticd` and select **Add**. Use this exact URL without a trailing slash, `.git` or a branch suffix.
-3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the base image and builds the app.
+3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the firmware and runtime images and builds the app. The first build also compiles three support libraries.
 4. Attach the antenna before plugging in the Tadpole. Leave the host port blank, keep protection mode enabled and start the app. Check **Log** for radio detection. Enable **Start on boot**.
 5. Install the [Meshtastic integration](https://github.com/meshtastic/home-assistant) separately and restart Home Assistant. With [Supervisor discovery support](https://github.com/meshtastic/home-assistant/pull/326), go to **Settings → Devices & services** and confirm the discovered gateway. Older integration versions require manual TCP setup using the hostname in the app's Info tab and port `4403`.
 
@@ -26,7 +26,7 @@ Use the button above or follow these steps in Home Assistant OS.
 
 - One factory-configured [MeshTadpole](https://www.elecrow.com/meshtadpole-sx1262-usb-stick.html). The monitor checks USB ID `1a86:5512` and a [recognized product family](meshtasticd/DOCS.md#troubleshooting). If Linux omits the product, a small helper reads the USB descriptor from that device and accepts only the factory `MESHTOAD` label. The daemon reads the USB product information to select a radio profile. This ID is shared with other CH341 SPI devices. Use only one matching adapter and keep unrelated SPI programmers disconnected.
 - Raspberry Pi with 64-bit Home Assistant OS (`aarch64`). The image also provides `amd64` for x86 hosts.
-- The [upstream Debian image](https://hub.docker.com/r/meshtastic/meshtasticd) is pinned to the multi-architecture digest for version `2.7.26.54e0d8d`. The Pi builds a small wrapper locally.
+- The [upstream Debian image](https://hub.docker.com/r/meshtastic/meshtasticd) is pinned to the multi-architecture digest for version `2.7.26.54e0d8d`. The app copies the daemon and its radio profiles into a separate [Wolfi](https://github.com/wolfi-dev/os) runtime. The compiler stays in the build stages.
 - The [Supervisor USB setting](https://developers.home-assistant.io/docs/apps/configuration/) exposes the raw USB bus. The app needs no privileged mode, host networking, general Supervisor API access or access to your Home Assistant configuration.
 - For the default GitHub installation, the TCP endpoint is `23305127-meshtasticd:4403` on the [internal network](https://developers.home-assistant.io/docs/apps/communication/). Other trusted apps on that network can also reach the node. No host port is published by default.
 
@@ -50,7 +50,11 @@ The daemon runs with `no_new_privs`. When Linux allows it, the launcher also rem
 
 Keep [Home Assistant’s default AppArmor profile](https://contributors.home-assistant.io/apps/guides/security/#apparmor) until a narrower profile has been tested on Home Assistant OS. A custom profile replaces the default. On a dedicated test host, check audit logs during USB reconnects, preference checks, configuration writes, watchdog recovery, Supervisor discovery and backup restores. Test enforcement before shipping a profile. Docker Desktop cannot verify these host rules.
 
-Each fresh build updates Debian packages from the configured stable and security repositories. The firmware version stays pinned. On every tested build and each Thursday, [Grype](https://github.com/anchore/scan-action) scans the local image on each architecture. Open the **Report known vulnerabilities** step in each simulator job for the findings. Scanner failures fail the job. Findings are reported for review and do not block builds. Before a release, check available fixes and review any remaining high or critical findings against the pinned image.
+The runtime uses signed Wolfi packages and the minimal curl library for Supervisor discovery. The Dockerfile sets minimum versions for curl and glibc. It rebuilds Orcania, Yder and Ulfius from Debian’s signed source repositories so Ulfius uses the same curl library as the launcher. The two Debian hardware libraries, libgpiod and libi2c, retain their package records under `/var/lib/dpkg/status.d`. Check the source versions and license notices under `/usr/share/doc` when reviewing these five libraries. Scanners may miss libraries outside the main package database.
+
+For glibc 2.44-r38, the [Wolfi recipe](https://github.com/wolfi-dev/os/blob/50d938dfe0aeb0e90d016c88f772262eb5b5d020/glibc-2.44.yaml) uses [the GNU 2.44 branch at ee48e27](https://sourceware.org/git/?p=glibc.git;a=shortlog;h=ee48e27846ae649d15d995b2acd74449ee697138). That revision includes the fixes for [CVE-2026-145112](https://sourceware.org/git/?p=glibc.git;a=commit;h=7a7432bf063144d8b581fb62b64bbb13daa12ddd) and [CVE-2026-146837](https://sourceware.org/git/?p=glibc.git;a=commit;h=cea36da5af2b359541efc2401dc256b8458af2ef). Verify the installed package revision if a scanner still flags either ID.
+
+On every tested build and each Thursday, [Grype](https://github.com/anchore/scan-action) scans the local image on each architecture. Open the **Report known vulnerabilities** step in each simulator job for the findings. Scanner failures fail the job. Findings are reported for review and do not block builds. Before a release, check available fixes and review any remaining high or critical findings against the pinned image.
 
 ### Prebuilt images
 
