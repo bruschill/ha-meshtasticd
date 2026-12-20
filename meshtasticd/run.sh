@@ -47,13 +47,15 @@ gateway_ready() {
 
 announce_gateway() {
     # Keep the token out of process arguments and bypass HTTP proxies.
-    local status
-    status=$(curl --disable --silent --show-error --max-time 3 --noproxy '*' \
-        --write-out '%{http_code}' \
-        --output /dev/null --header @- --header 'Content-Type: application/json' \
+    local response
+    response=$(curl --disable --silent --show-error --max-time 3 --noproxy '*' \
+        --write-out '\n%{http_code}' --max-filesize 16384 \
+        --header @- --header 'Content-Type: application/json' \
         --data '{"service":"meshtastic","config":{"port":4403}}' \
         http://supervisor/discovery <<< "Authorization: Bearer $supervisor_token") || return 1
-    [[ "$status" == 2?? ]]
+    [[ "${response##*$'\n'}" == 2?? ]] || return 1
+    jq -e '.result == "ok" and (.data.uuid | type == "string" and length > 0)' \
+        <<< "${response%$'\n'*}" >/dev/null 2>&1
 }
 
 report_radio() {
@@ -73,6 +75,8 @@ pid=""
 stop_node() {
     [[ -n "$pid" ]] || return 0
     kill -TERM "$pid" 2>/dev/null || true
+    # A stopped process needs to resume to handle SIGTERM and flush its settings.
+    kill -CONT "$pid" 2>/dev/null || true
     for _ in {1..20}; do
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.2
@@ -82,6 +86,63 @@ stop_node() {
     pid=""
 }
 trap 'stop_node; exit 0' TERM INT
+
+# Test containers shorten these intervals. No settings or secrets come from the radio.
+stall_timeout=${STALL_TIMEOUT_SECONDS:-90}
+refresh_interval=${DISCOVERY_REFRESH_SECONDS:-300}
+retry_interval=${DISCOVERY_RETRY_SECONDS:-30}
+for interval in "$stall_timeout" "$refresh_interval" "$retry_interval"; do
+    [[ "$interval" =~ ^[1-9][0-9]{0,4}$ ]] || exit 1
+done
+
+refresh_discovery() {
+    # Supervisor deduplicates the same service and configuration. Refresh it
+    # after a restart without deleting the user's discovery on USB loss.
+    if announce_gateway; then
+        if [[ "$announced" == false ]]; then
+            echo "Announced Meshtastic gateway to Supervisor."
+            announced=true
+        fi
+        announce_at=$((SECONDS + refresh_interval))
+    else
+        announced=false
+        announce_at=$((SECONDS + retry_interval))
+        echo "Supervisor discovery failed. Retrying in $retry_interval seconds. Manual TCP setup is available."
+    fi
+}
+
+monitor_node() {
+    local switches
+    # Even when the mesh is quiet the firmware main loop regularly yields.
+    # Do not infer a hang from a missing counter or from a lack of messages.
+    switches=$(awk '/^voluntary_ctxt_switches:/ {print $2}' "/proc/$pid/status" 2>/dev/null) || switches=""
+    if [[ -z "$switches" || "$switches" != "$last_switches" ]]; then
+        last_switches=$switches
+        active_at=$SECONDS
+    fi
+    if gateway_ready; then
+        if [[ "$ready" == false ]]; then
+            echo "Meshtastic TCP gateway listening on port 4403."
+            ready=true
+        fi
+        listening_at=$SECONDS
+    else
+        ready=false
+    fi
+
+    if (( SECONDS - listening_at >= stall_timeout )); then
+        echo "TCP port 4403 has not been listening for ${stall_timeout}s. Restarting meshtasticd."
+    elif (( SECONDS - active_at >= stall_timeout )); then
+        echo "No daemon scheduling progress for ${stall_timeout}s. Restarting meshtasticd."
+    else
+        if [[ "$ready" == true && -n "$supervisor_token" && $SECONDS -ge $announce_at ]]; then
+            refresh_discovery
+        fi
+        return 0
+    fi
+    stop_node
+    retry_at=$((SECONDS + 10))
+}
 
 last=initial
 retry_at=0
@@ -114,19 +175,12 @@ while true; do
         announce_at=0
         announced=false
         ready=false
+        listening_at=$SECONDS
+        active_at=$SECONDS
+        last_switches=""
     fi
-    if [[ -n "$pid" && "$ready" == false ]] && gateway_ready; then
-        ready=true
-        echo "Meshtastic TCP gateway listening on port 4403."
-    fi
-    if [[ -n "$pid" && "$ready" == true && -n "$supervisor_token" && "$announced" == false && $SECONDS -ge $announce_at ]] && gateway_ready; then
-        if announce_gateway; then
-            announced=true
-            echo "Announced Meshtastic gateway to Supervisor."
-        else
-            announce_at=$((SECONDS + 30))
-            echo "Supervisor discovery failed. Retrying in 30 seconds. Manual TCP setup is available."
-        fi
+    if [[ -n "$pid" ]]; then
+        monitor_node
     fi
     sleep 2
 done

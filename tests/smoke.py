@@ -27,17 +27,18 @@ def docker(*args, check=True, timeout=30):
                           check=check, timeout=timeout)
 
 
-def wait_for_log(cid, message, timeout=15):
+def wait_for_log(cid, message, timeout=15, count=1):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if message in docker("logs", cid).stdout:
+        if docker("logs", cid).stdout.count(message) >= count:
             return
         time.sleep(0.25)
     raise TimeoutError(message)
 
 
 def wait_for_port(cid, expected):
-    for _ in range(50):
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
         sockets = docker("exec", cid, "cat", "/proc/net/tcp", "/proc/net/tcp6").stdout
         listening = any(row[1].endswith(f":{4403:04X}") and row[3] == "0A"
                         for row in map(str.split, sockets.splitlines()) if len(row) >= 4)
@@ -45,6 +46,12 @@ def wait_for_port(cid, expected):
             return
         time.sleep(0.25)
     raise TimeoutError(f"Expected listening={expected}")
+
+
+def daemon_pid(cid):
+    return docker("exec", cid, "bash", "-c",
+                  'for file in /proc/[0-9]*/comm; do if [[ $(< "$file") == meshtasticd ]]; then '
+                  'dir=${file%/comm}; echo "${dir##*/}"; exit 0; fi; done; exit 1').stdout.strip()
 
 
 def attach(usb, name, pid="5512"):
@@ -78,9 +85,14 @@ def supervisor():
 def simulator(folder, hotplug=False, discovery=None):
     # Only a temporary inventory and simulated profile, never host USB devices.
     usb = folder / "usb"
-    args = ["--network", discovery[0], "-e", "SUPERVISOR_TOKEN=fixture"] if discovery else []
+    args = []
+    if discovery:
+        args = ["--network", discovery[0], "-e", "SUPERVISOR_TOKEN=fixture",
+                "-e", "HASSIO_TOKEN=legacy", "-e", "DISCOVERY_RETRY_SECONDS=4",
+                "-e", "DISCOVERY_REFRESH_SECONDS=8", "-e", "STALL_TIMEOUT_SECONDS=10"]
     # Keep the private node directory readable and removable by the Linux test runner.
-    cid = docker("run", "-d", "--init", "--user", f"{os.getuid()}:{os.getgid()}",
+    cid = docker("run", "-d", "--init", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                 "--user", f"{os.getuid()}:{os.getgid()}",
                  *args, "--publish", "127.0.0.1::4403",
                  "-e", "USB_SYSFS=/fixture", "-v", f"{usb}:/fixture:ro",
                  "-v", f"{folder}/data:/data",
@@ -100,14 +112,15 @@ def simulator(folder, hotplug=False, discovery=None):
             wait_for_log(cid, "Supervisor discovery failed")
             assert "test redirect" in docker("logs", discovery[1]).stdout
             assert "Announced Meshtastic gateway" not in docker("logs", cid).stdout
+            pid = daemon_pid(cid)
             docker("exec", cid, "bash", "-c",
-                   'for f in /proc/[0-9]*/comm; do '
-                   'if [[ $(cat "$f") == meshtasticd ]]; then '
-                   'envfile=${f%/comm}/environ; '
-                   '[[ -r "$envfile" ]] && ! grep -aq "SUPERVISOR_TOKEN=" "$envfile"; exit $?; fi; done; exit 1')
-            wait_for_log(cid, "Announced Meshtastic gateway", timeout=45)
-            print("PASS: redirect rejected, retry succeeded and daemon has no Supervisor token")
-            assert docker("logs", discovery[1]).stdout.count("valid announcement") == 1
+                   f'file=/proc/{pid}/environ; [[ -r "$file" ]] && ! grep -aEq "(SUPERVISOR|HASSIO)_TOKEN=" "$file"')
+            wait_for_log(cid, "Supervisor discovery failed", count=2)
+            assert "test error envelope" in docker("logs", discovery[1]).stdout
+            wait_for_log(cid, "Announced Meshtastic gateway")
+            assert "replaced stale record" in docker("logs", discovery[1]).stdout
+            assert "fixture" not in docker("logs", cid).stdout
+            print("PASS: redirect and error rejected, stale record refreshed and tokens isolated")
         # TCPInterface can return before its reader sends the initial heartbeat.
         ready = Event()
 
@@ -119,16 +132,39 @@ def simulator(folder, hotplug=False, discovery=None):
         try:
             with TCPInterface("127.0.0.1", portNumber=port, timeout=12) as client:
                 assert ready.wait(5), "Meshtastic configuration did not finish"
+                if discovery:
+                    docker("restart", "-t", "1", discovery[1])
+                    wait_for_log(discovery[1], "replaced stale record", count=2, timeout=35)
+                    assert daemon_pid(cid) == pid
+                    assert "Restarting meshtasticd" not in docker("logs", cid).stdout
+                    print("PASS: Supervisor restart and discovery refresh with a connected client")
                 yield client
         finally:
             pub.unsubscribe(connected, topic)
         if hotplug:
-            assert docker("logs", discovery[1]).stdout.count("valid announcement") == 1
+            # A restarted Home Assistant client should find the same running gateway.
+            with TCPInterface("127.0.0.1", portNumber=port, timeout=12) as again:
+                assert again.myInfo.my_node_num == client.myInfo.my_node_num
+                assert daemon_pid(cid) == pid
+            print("PASS: client reconnect without a daemon restart")
+            # Same USB path but a new device number between two scans.
+            previous = daemon_pid(cid)
+            new = usb / "radio" / "next"
+            new.write_text("4\n")
+            new.replace(usb / "radio" / "devnum")
+            wait_for_log(cid, "Starting meshtasticd", count=2)
+            wait_for_port(cid, True)
+            assert daemon_pid(cid) != previous
+            print("PASS: quick same-port reconnect")
+            announcements = docker("logs", cid).stdout.count("Announced Meshtastic gateway")
             (usb / "radio" / "idVendor").unlink()
             wait_for_port(cid, False)
+            sent = docker("logs", discovery[1]).stdout.count("valid announcement")
+            time.sleep(10)  # longer than the accelerated discovery refresh
+            assert docker("logs", discovery[1]).stdout.count("valid announcement") == sent
             (usb / "radio" / "idVendor").write_text("1a86\n")
             wait_for_port(cid, True)
-            wait_for_log(discovery[1], "valid announcement\nvalid announcement")
+            wait_for_log(cid, "Announced Meshtastic gateway", count=announcements + 1)
             print("PASS: Supervisor discovery on attach and reconnect")
             extra = attach(usb, "another")
             wait_for_log(cid, "Multiple CH341")
@@ -136,11 +172,15 @@ def simulator(folder, hotplug=False, discovery=None):
             (extra / "idVendor").unlink()
             wait_for_port(cid, True)
             print("PASS: attach, unplug, reattach and multiple-device guard")
-            # Simulate a daemon exit while the radio remains attached.
-            docker("exec", cid, "bash", "-c",
-                   'for f in /proc/[0-9]*/comm; do '
-                   'if [[ $(cat "$f") == meshtasticd ]]; then '
-                   'pid=${f%/comm}; kill -TERM "${pid##*/}"; exit 0; fi; done; exit 1')
+            # STOP leaves the TCP listener open. A port-only watchdog misses this.
+            frozen = daemon_pid(cid)
+            docker("exec", cid, "bash", "-c", f"kill -STOP {frozen}")
+            wait_for_log(cid, "No daemon scheduling progress", timeout=24)
+            wait_for_port(cid, False)
+            wait_for_port(cid, True)
+            assert daemon_pid(cid) != frozen
+            print("PASS: frozen daemon recovered while USB stayed connected")
+            docker("exec", cid, "bash", "-c", f"kill -TERM {daemon_pid(cid)}")
             wait_for_log(cid, "Retrying in 10 seconds")
             wait_for_port(cid, False)
             wait_for_port(cid, True)
@@ -153,11 +193,30 @@ def simulator(folder, hotplug=False, discovery=None):
         docker("rm", "-v", cid, check=False)
 
 
+def check_missing_listener(folder, profile):
+    # Run the real simulator on the wrong internal port. No host port is published.
+    profile["General"]["APIPort"] = 4404
+    (folder / "no-api.yaml").write_text(yaml.safe_dump(profile))
+    cid = docker("run", "-d", "--init", "--network", "none",
+                 "-e", "USB_SYSFS=/fixture", "-e", "STALL_TIMEOUT_SECONDS=8",
+                 "-v", f"{folder}/usb:/fixture:ro", "--tmpfs", "/data",
+                 "-v", f"{folder}/no-api.yaml:/etc/meshtasticd/config.yaml:ro", IMAGE).stdout.strip()
+    try:
+        wait_for_log(cid, "TCP port 4403 has not been listening", timeout=20)
+        wait_for_log(cid, "Starting meshtasticd", count=2, timeout=20)
+        assert "Announced Meshtastic gateway" not in docker("logs", cid).stdout
+        print("PASS: missing TCP listener triggers recovery")
+    finally:
+        docker("rm", "-f", "-v", cid, check=False)
+
+
 def main():
     manifest = yaml.safe_load((APP / "config.yaml").read_text())
     assert manifest["discovery"] == ["meshtastic"]
     assert manifest["usb"] and manifest["ports"] == {"4403/tcp": None}
-    assert not any(manifest.get(k) for k in ("host_network", "full_access", "privileged"))
+    assert not any(manifest.get(k) for k in ("host_network", "full_access", "privileged", "hassio_api",
+                                              "homeassistant_api", "docker_api", "map", "devices", "uart"))
+    assert "image" not in manifest or not manifest["version"].startswith("0.")
     assert manifest["slug"] == "meshtasticd" and set(manifest["arch"]) == {"aarch64", "amd64"}
     profile = yaml.safe_load((APP / "meshtasticd.yaml").read_text())
     assert profile["Lora"]["Module"] == "auto"
@@ -206,6 +265,7 @@ def main():
             assert restored.settings.psk == bytes(range(16))
         assert (data / "options.json").read_text() == "{}"
         print("PASS: region and secondary channel survived container replacement")
+        check_missing_listener(folder, profile)
 
 
 if __name__ == "__main__":

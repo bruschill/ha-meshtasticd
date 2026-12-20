@@ -4,7 +4,7 @@ LABEL org.opencontainers.image.source="https://github.com/bruschill/ha-meshtasti
       org.opencontainers.image.description="Meshtasticd for MeshTadpole on Home Assistant OS"
 
 # Supervisor discovery uses its internal HTTP endpoint.
-RUN apt-get update && apt-get install -y --no-install-recommends curl && \
+RUN apt-get update && apt-get install -y --no-install-recommends curl jq && \
     rm -rf /var/lib/apt/lists/*
 
 COPY meshtasticd.yaml /etc/meshtasticd/config.yaml

@@ -33,7 +33,7 @@ The app and the integration are separate. The integration must include [Supervis
 3. Open **Settings → Devices & services**. For a new gateway, confirm the Meshtastic card. If the endpoint is already configured, expect the existing entry to reconnect without a duplicate card. Leave that entry in place.
 4. On a first install, disconnect and reconnect the radio while choosing nodes. Check that only one setup flow is open. Finish setup and verify that the gateway reconnects after another unplug and replug.
 
-If Supervisor rejects a request, the app retries after 30 seconds. If it accepts a request but no card appears, check the integration version, existing entries and ignored discoveries. Keep the host port blank.
+While the gateway is listening, the app refreshes the same discovery announcement every five minutes. This lets Supervisor recover a missed or stale announcement after a restart. Supervisor can ignore duplicates. The app retries rejected or malformed responses after 30 seconds. A discovery failure leaves the gateway running. If it accepts a request but no card appears, check the integration version, existing entries and ignored discoveries. Keep the host port blank.
 
 ## 3. Set the region and channels in Home Assistant
 
@@ -57,6 +57,14 @@ The USB stick carries radio identification information. Settings and keys live o
 - Unplug the USB stick, wait for the waiting message, then plug it back in. Restart the app and confirm that the node ID, name, region and channels are unchanged. Verify that the integration reconnects.
 - Include the app in a Home Assistant backup. Protect the backup because the app's persistent `/data/node` directory contains private keys and channel settings. Uninstalling the app can erase these files.
 
+### Recovery checks
+
+- Restart Home Assistant Core with the radio connected. Confirm the existing gateway returns and another message goes through. Restart Supervisor separately and check again after the next discovery refresh. Do these checks when a brief service interruption is acceptable.
+- With the app still running, unplug the stick. The app stops announcing while the radio is away. Supervisor can retain a setup card. Reconnect before confirming it. Avoid deleting an existing gateway.
+- After a quick reconnect in the same USB port, look for a fresh startup in the log. If two matching USB bridges are present, the monitor stops the daemon until only one remains.
+
+The monitor checks the TCP listener and a Linux counter that changes when the firmware's main thread yields. If either shows no progress for 90 seconds, the monitor stops the daemon and retries after 10 seconds. It never opens a second TCP connection. A quiet mesh is normal. A busy but unresponsive radio can still pass these checks. If restarts repeat, save redacted log lines and check the USB connection and radio profile.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -65,6 +73,7 @@ The USB stick carries radio identification information. Settings and keys live o
 | Waiting for MeshTadpole USB or could not locate CH341 | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
 | Multiple CH341 SPI devices found | Disconnect all other adapters with USB ID `1a86:5512`. The app pauses to avoid selecting the wrong one. |
 | Unknown product, missing profile or blank MAC | Save the USB product name and startup error. Confirm the hardware revision and factory EEPROM programming with the vendor before changing anything. |
+| Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |
 | Connection failed | Check the app log first. Use TCP with port `4403` and the host shown in the app's **Info** tab. The [repository ID](https://developers.home-assistant.io/docs/apps/repository/#the-repository-id) varies with the URL. Close other direct clients. The integration's built-in web client shares the connection. |
 | No messages | Check region, frequency slot, preset and channel keys on both nodes. Test at short range with antennas connected. |
 

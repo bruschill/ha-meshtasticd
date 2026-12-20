@@ -2,7 +2,7 @@
 
 Run a USB MeshTadpole on the same Raspberry Pi as Home Assistant OS. This app runs `meshtasticd`. The separate [Meshtastic integration](https://github.com/meshtastic/home-assistant) connects to it over TCP to provide devices, sensors, messages and automations.
 
-**Plug in after boot.** Enable **Start on boot** and confirm the discovered gateway once. The app waits for the USB stick and restarts the daemon when you reconnect it. Home Assistant may take longer to reconnect. The app keeps its settings when the stick is removed.
+**Plug in after boot.** Enable **Start on boot**. Confirm the gateway once if your integration supports [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). Otherwise use manual TCP setup. The app waits for the USB stick and restarts the daemon when you reconnect it. Home Assistant may take longer to reconnect. The app keeps its settings when the stick is removed.
 
 ## Install from GitHub
 
@@ -36,9 +36,11 @@ With Docker and [uv](https://docs.astral.sh/uv/) installed, run from the project
 uv run tests/smoke.py
 ```
 
-The test builds the app, simulates USB insertion, removal, reconnection and multiple adapters, and checks daemon recovery. A temporary HTTP server checks discovery and retries. The Meshtastic Python client connects on a random loopback port and verifies that the node identity, region and secondary channel survive container replacement. No USB hardware is attached.
+The test builds the app, simulates USB insertion, removal, reconnection and multiple adapters, and checks daemon recovery. A temporary HTTP server simulates stale records, redirects, errors and Supervisor restarts. Tests stop the daemon mid-run, remove the listener and reconnect a client without restarting the app. The Meshtastic Python client connects on a random loopback port and verifies that the node identity, region and secondary channel survive container replacement. No USB hardware is attached.
 
-[GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) runs the simulator on native ARM64 and AMD64 runners for pull requests and pushes to main. The [hardware checklist](meshtasticd/DOCS.md) covers the separate Supervisor install, physical Tadpole and radio tests.
+[GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) checks the app manifest and shell scripts, then runs the simulator on native ARM64 and AMD64 runners for pull requests and pushes to main. The [hardware checklist](meshtasticd/DOCS.md) covers the separate Supervisor install, physical Tadpole and radio tests.
+
+See [Contributing](CONTRIBUTING.md) for local checks. Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change. The app keeps its USB access limited to the Supervisor USB mapping, which exposes the entire raw USB bus. Only the simulated tests run with all Linux capabilities dropped. Verify real USB access with protection mode enabled.
 
 ### Prebuilt images
 

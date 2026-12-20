@@ -1,3 +1,10 @@
+# 0.5.0
+
+- Restart a stalled daemon if its main thread stops yielding or the TCP listener is missing for 90 seconds. The monitor never opens a second connection.
+- Refresh discovery every five minutes while the gateway is listening. Retry rejected, malformed or unsuccessful responses after 30 seconds. Keep existing settings and the discovery record during a USB disconnect.
+- Test rapid reattachment, competing adapters, client reconnects, Supervisor restarts, stale announcements and both watchdog paths. Add weekly checks for Docker and GitHub Actions updates.
+- Keep the same firmware, network defaults, storage and USB access. Automatic setup still needs [integration support](https://github.com/meshtastic/home-assistant/pull/326).
+
 # 0.4.0
 
 - Show the firmware version, recognized USB product, TCP readiness and missing discovery credentials in the app log.
