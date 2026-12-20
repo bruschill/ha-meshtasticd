@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: shellcheck meshtasticd/run.sh artwork/render.sh tests/boot-haos.sh tests/usb-probe.sh
+      - run: shellcheck meshtasticd/run.sh artwork/render.sh tests/boot-haos.sh tests/usb-probe.sh tests/pi4.sh
       - uses: frenck/action-addon-linter@479f4f053b96ed00a83ce2c7d8f858e22475aa98 # v2.21
         with:
           path: ./meshtasticd
@@ -51,6 +51,13 @@ jobs:
           bash -n meshtasticd/run.sh
           uv run tests/smoke.py
           test "$(docker image inspect --format '{{.Architecture}}' ha-meshtasticd:test)" = "${{ matrix.arch }}"
+      - name: Check decoder compatibility with Raspberry Pi 4
+        if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          docker run --rm --network none -v /usr/bin/qemu-aarch64-static:/qemu:ro \
+            -v "$PWD/tests/pi4.sh:/check.sh:ro" ha-meshtasticd:test bash /check.sh
       - name: Report known vulnerabilities in the tested image
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:

@@ -1,3 +1,9 @@
+# 0.9.2
+
+- Fix a Raspberry Pi 4 crash when checking saved settings after a USB reconnect or app restart. Back up the app and update in place with the original radio attached.
+- Keep startup paused if the settings checker crashes and report the checker failure separately from damaged settings.
+- Test the ARM64 decoder for instructions missing on the Pi 4 and verify upgrades from 0.9.1 in Home Assistant OS.
+
 # 0.9.1
 
 - Keep settings tied to the original stick if the first start is interrupted after writing data.

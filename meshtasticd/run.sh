@@ -130,10 +130,16 @@ daemon_events() {
 valid_prefs() {
     local file="prefs/$1.proto"
     [[ -f "$file" && -s "$file" && ! -L "$file" ]] || return 1
-    protoc --decode_raw < "$file" 2>/dev/null | awk -v version="$2:" -v field="$3" '
+    if ! protoc --decode_raw < "$file" 2>/dev/null | awk -v version="$2:" -v field="$3" '
         $1 == version && $2 == 24 && /^[0-9]/ { current=1 }
         $1 == field && /^[0-9]/ { present=1 }
-        END { exit !(current && present) }'
+        END { exit !(current && present) }'; then
+        # An unavailable or crashed decoder says nothing about the saved files.
+        if (( PIPESTATUS[0] >= 126 || PIPESTATUS[1] >= 126 )); then
+            prefs_error="Settings checker failed. Startup paused. Keep the app data and check for an update."
+        fi
+        return 1
+    fi
 }
 
 check_prefs() {
@@ -206,8 +212,9 @@ check_radio() {
         return 1
     fi
     debug "USB identity check passed."
+    local prefs_error="Missing or invalid saved preferences. Startup paused. Stop the app and restore a known-good backup."
     if ! check_prefs; then
-        echo "Missing or invalid saved preferences. Startup paused. Stop the app and restore a known-good backup."
+        echo "$prefs_error"
         return 1
     fi
 }

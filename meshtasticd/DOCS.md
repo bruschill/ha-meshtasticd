@@ -114,7 +114,8 @@ From 0.8.0 the app prefers the local Supervisor API socket for discovery. Older 
 | USB transfer stalled | Check the cable and power, then reconnect the radio. If using a VM, check that the host can forward USB data. Reading the model alone does not prove the radio is reachable. |
 | Cannot identify this USB radio | The app retries a temporary USB label read error after one second. If access still fails or the serial is missing, it keeps checking every 10 seconds. Check USB access if this persists. An invalid factory label pauses startup until you reconnect the stick. |
 | Different USB radio | Reconnect the original stick. Keep the backup. |
-| Missing or invalid saved preferences | Stop the app and restore the last known-good app backup. Avoid deleting individual files. |
+| Settings checker failed | Keep the app data. Check for an update and report your app version and Pi model if the error persists. |
+| Missing or invalid saved preferences | On a Pi 4 running 0.9.0 or 0.9.1, back up the app and update to 0.9.2 or later first. A checker crash can trigger this warning. If the warning persists, stop the app and restore the last known-good app backup. Avoid deleting individual files. |
 | Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |
 | Connection failed | Check the app log first. Use TCP with port `4403` and the host shown in the app's **Info** tab. The [repository ID](https://developers.home-assistant.io/docs/apps/repository/#the-repository-id) varies with the URL. Close other direct clients. The integration's built-in web client shares the connection. |
 | No messages | Check region, frequency slot, preset and channel keys on both nodes. Test at short range with antennas connected. |

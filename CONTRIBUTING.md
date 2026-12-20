@@ -7,11 +7,13 @@ Keep the app focused on one USB radio. The [Meshtastic integration](https://gith
 From the repository root, run the following with ShellCheck, Docker and uv installed.
 
 ```sh
-shellcheck meshtasticd/run.sh artwork/render.sh tests/boot-haos.sh tests/usb-probe.sh
+shellcheck meshtasticd/run.sh artwork/render.sh tests/boot-haos.sh tests/usb-probe.sh tests/pi4.sh
 uv run tests/smoke.py
 ```
 
 The simulator uses temporary data, a private Docker network for the mock Supervisor and a port on loopback. It needs no physical radio. Both test runners require Python assertions. Leave `PYTHONOPTIMIZE` unset. CI also validates the Home Assistant app manifest. Regenerate the artwork on macOS with ImageMagick using `bash artwork/render.sh`.
+
+The ARM64 CI job also traces a synthetic settings check under QEMU. Its Cortex-A72 model includes optional instructions missing on a Pi 4, so `tests/pi4.sh` checks the trace for those instructions.
 
 For USB changes, describe the tested hardware and follow the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi). Distinguish simulator results from physical tests. Never attach raw logs, channel links, private keys, device identifiers, tokens or backups.
 
@@ -32,7 +34,7 @@ The VM uses QEMU user networking with outbound access. SSH and the temporary rad
 
 The VM receives only Git-tracked app files with your local edits. Stage new app files with Git before testing them. Each version gets a clean build directory.
 
-The suite checks that Supervisor recognizes the public repository. It installs the local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. In a second installation, the guest uses a simulated USB device and radio profile. The test upgrades the original 0.7.0 source through 0.8.0 and 0.9.0 to the candidate, checks one Supervisor discovery record across reconnects, takes an app backup, damages the guest’s channel file and restores it. It verifies the identity, region, channel, key and telemetry interval after a guest reboot.
+The suite checks that Supervisor recognizes the public repository. It installs the local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. In a second installation, the guest uses a simulated USB device and radio profile. The test upgrades the original 0.7.0 source through 0.8.0, 0.9.0 and 0.9.1 to the candidate, checks one Supervisor discovery record across reconnects, takes an app backup, damages the guest’s channel file and restores it. It verifies the identity, region, channel, key and telemetry interval after a guest reboot.
 
 This tests the app’s side of discovery. Follow the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi) to verify physical radio traffic and the integration’s discovery prompt on a supported release.
 

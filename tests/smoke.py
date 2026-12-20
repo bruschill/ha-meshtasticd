@@ -96,8 +96,9 @@ def simulator(folder, discovery=None, image=IMAGE):
         args = ["--network", discovery[0], "-e", "SUPERVISOR_TOKEN=fixture",
                 "-e", "HASSIO_TOKEN=legacy", "-e", "DISCOVERY_RETRY_SECONDS=2",
                 "-e", "DISCOVERY_REFRESH_SECONDS=6", "-e", "STALL_TIMEOUT_SECONDS=12"]
-    if (folder / "awk").exists():
-        args += ["-v", f"{folder}/awk:/usr/local/bin/awk:ro"]
+    for tool in ("awk", "protoc"):
+        if (folder / tool).exists():
+            args += ["-v", f"{folder}/{tool}:/usr/local/bin/{tool}:ro"]
     # Keep the private node directory readable and removable by the Linux test runner.
     cid = docker("run", "-d", "--init", "--cap-drop=ALL", "--security-opt=no-new-privileges",
                  "--user", f"{os.getuid()}:{os.getgid()}",
@@ -453,6 +454,12 @@ def check_storage(folder):
     serial.write_text("ABCD1234\n")
     expect_blocked("Different USB radio")
     serial.write_text("1234ABCD\n")
+    decoder = folder / "protoc"
+    decoder.write_text("#!/bin/sh\nkill -ILL $$\n")
+    decoder.chmod(0o755)
+    expect_blocked("Settings checker failed")
+    decoder.unlink()
+    print("PASS: decoder crash pauses startup without changing preferences")
     for name, payload in [("device", b""), ("channels", b"corrupt"), ("config", None), ("module", None)]:
         path = data / "node/prefs" / f"{name}.proto"
         saved = path.read_bytes()
@@ -524,7 +531,9 @@ def main():
         libs=$(LD_TRACE_LOADED_OBJECTS=1 /usr/bin/meshtasticd)
         grep -F 'libcurl.so.4 => /usr/lib/libcurl.so.4 ' <<< "$libs"
         if grep -Eq 'not found|libcurl-gnutls|libkrb5|libsqlite3|libxml2' <<< "$libs"; then exit 1; fi
-        for pkg in libgpiod3 libi2c0; do test -s /var/lib/dpkg/status.d/$pkg; done
+        for pkg in libgpiod3 libi2c0 protobuf-compiler libprotobuf32t64 libprotoc32t64; do
+            test -s /var/lib/dpkg/status.d/$pkg
+        done
         for pkg in orcania yder ulfius; do cat /usr/share/doc/$pkg/version; done
         apk info -v | grep -E '^(glibc-[0-9]+[.][0-9]+-|libcurl-minimal-)'
     """)

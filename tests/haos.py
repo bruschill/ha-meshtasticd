@@ -26,6 +26,7 @@ from smoke import APP, configure_test_radio, connect, verify_settings
 V070 = "196b91b4bf5d1c3e6555c2e0953630ddfc7b4cf9"
 V080 = "11ac81eda28188936790579699298db9e9ab627e"
 V090 = "f3cfbf80ccc8a825472e7d1f6245962d05926833"
+V091 = "8b55b4a89a19e7c41dc327051997821f82ad92c2"
 SLUG = "local_meshtasticd"
 APP_DIR = "/mnt/data/supervisor/apps/local/meshtasticd"
 DATA = f"/mnt/data/supervisor/apps/data/{SLUG}"
@@ -181,7 +182,7 @@ def exercise(g):
     with g.client() as client:
         public = verify_settings(client, node)
     g.app("stop")
-    for revision, expected in [(V080, "0.8.0"), (V090, "0.9.0")]:
+    for revision, expected in [(V080, "0.8.0"), (V090, "0.9.0"), (V091, "0.9.1")]:
         g.deploy(revision=revision, simulate=True)
         g.app("update")
         g.app("start")
@@ -207,7 +208,7 @@ def exercise(g):
         assert records[0]["config"] == {"port": 4403}
 
     verify()
-    print("PASS: 0.9.0 upgrade preserves identity, region, owner, channel, key and telemetry")
+    print("PASS: 0.9.1 upgrade preserves identity, region, owner, channel, key and telemetry")
     g.run(f"docker exec {CONTAINER} mv /sim/usb/radio /sim/offline")
     wait(lambda: "Waiting for MeshTadpole" in g.logs(), "USB removal")
     g.run(f"docker exec {CONTAINER} mv /sim/offline /sim/usb/radio")
