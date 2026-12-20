@@ -3,6 +3,7 @@
 # dependencies = ["meshtastic==2.7.11", "pyyaml==6.0.3"]
 # ///
 """Run with uv run tests/smoke.py. No USB access or physical radio required."""
+import os
 import subprocess
 import tempfile
 import time
@@ -77,7 +78,9 @@ def simulator(folder, hotplug=False, discovery=None):
     # Only a temporary inventory and simulated profile, never host USB devices.
     usb = folder / "usb"
     args = ["--network", discovery[0], "-e", "SUPERVISOR_TOKEN=fixture"] if discovery else []
-    cid = docker("run", "-d", "--init", *args, "--publish", "127.0.0.1::4403",
+    # Keep the private node directory readable and removable by the Linux test runner.
+    cid = docker("run", "-d", "--init", "--user", f"{os.getuid()}:{os.getgid()}",
+                 *args, "--publish", "127.0.0.1::4403",
                  "-e", "USB_SYSFS=/fixture", "-v", f"{usb}:/fixture:ro",
                  "-v", f"{folder}/data:/data",
                  "-v", f"{folder}/sim.yaml:/etc/meshtasticd/config.yaml:ro",
