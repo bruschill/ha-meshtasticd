@@ -8,6 +8,7 @@ import io
 import json
 import lzma
 import platform
+import select
 import shlex
 import shutil
 import socket
@@ -89,18 +90,22 @@ class Guest:
         return self.api(f"addons/{SLUG}/{action}", None if action == "info" else body or {})
 
     def deploy(self, *, previous=False, simulate=False):
-        # Transfer tracked baseline files or the candidate app, never host data.
-        files = io.BytesIO()
+        # Keep local edits to tracked files. Never send ignored files or
+        # untracked backups to the VM. Each version gets a clean build directory.
         if previous:
-            files.write(subprocess.check_output(["git", "archive", PREVIOUS + ":meshtasticd"]))
+            files = subprocess.check_output(["git", "-C", APP.parent, "archive", PREVIOUS + ":meshtasticd"])
         else:
-            with tarfile.open(fileobj=files, mode="w") as archive:
-                for path in APP.rglob("*"):
+            tracked = subprocess.check_output(["git", "-C", APP, "ls-files", "-z"])
+            stream = io.BytesIO()
+            with tarfile.open(fileobj=stream, mode="w") as archive:
+                for name in tracked.decode().split("\0"):
+                    path = APP / name
                     if path.is_file() and not path.is_symlink():
-                        archive.add(path, arcname=path.relative_to(APP))
-        self.run(f"mkdir -p {APP_DIR} && cd {APP_DIR} && tar -xf -", files.getvalue())
+                        archive.add(path, arcname=name)
+            files = stream.getvalue()
+        self.run(f"rm -rf {APP_DIR} && mkdir -p {APP_DIR} && cd {APP_DIR} && tar -xf -", files)
         if simulate:
-            profile = yaml.safe_load((APP / "meshtasticd.yaml").read_text())
+            profile = yaml.safe_load(self.run(f"cat {APP_DIR}/meshtasticd.yaml"))
             profile["Lora"]["Module"] = "sim"
             profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
             self.run(f"cat > {APP_DIR}/meshtasticd.yaml", yaml.safe_dump(profile).encode())
@@ -114,18 +119,25 @@ RUN mkdir -p /sim/usb/radio && cd /sim/usb/radio && echo 1a86 > idVendor && echo
         return [item for item in self.api("discovery")["discovery"] if item["service"] == "meshtastic"]
 
     def logs(self):
-        return self.run(f"docker logs {CONTAINER} 2>&1", optional=True)
+        # A restarted container can still have logs from its previous run.
+        return self.run(
+            f"since=$(docker inspect --format '{{{{.State.StartedAt}}}}' {CONTAINER}) && "
+            f'docker logs --since "$since" {CONTAINER} 2>&1', optional=True,
+        )
 
     @contextmanager
     def client(self):
         local = port()
         address = self.app("info")["ip_address"]
-        with subprocess.Popen([*self.ssh[:-1], "-o", "ExitOnForwardFailure=yes", "-N",
-                               "-L", f"127.0.0.1:{local}:{address}:4403", self.ssh[-1]],
-                              cwd=self.directory) as tunnel:
+        # Wait for SSH to bind the local port before the single radio client
+        # connects. A second TCP connection for probing can evict that client.
+        command = [*self.ssh[:-1], "-o", "ExitOnForwardFailure=yes", "-T",
+                   "-L", f"127.0.0.1:{local}:{address}:4403", self.ssh[-1], "echo ready; read -r done"]
+        with subprocess.Popen(command, cwd=self.directory, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE) as tunnel:
             try:
-                # Never open a probe connection to the single-client radio.
-                wait(lambda: self.run(f"docker exec {CONTAINER} grep -q ':1133 .* 0A ' /proc/net/tcp /proc/net/tcp6 && echo ok", optional=True), "TCP listener")
+                if not select.select([tunnel.stdout], [], [], 15)[0] or tunnel.stdout.readline() != b"ready\n":
+                    raise RuntimeError("SSH could not open the radio tunnel")
                 with connect(local) as client:
                     yield client
             finally:
@@ -187,7 +199,8 @@ def exercise(g):
     g.run(f"docker exec {CONTAINER} mv /sim/usb/radio /sim/offline")
     wait(lambda: "Waiting for MeshTadpole" in g.logs(), "USB removal")
     g.run(f"docker exec {CONTAINER} mv /sim/offline /sim/usb/radio")
-    wait(lambda: g.logs().count("Announced Meshtastic gateway") >= 2, "USB reconnect")
+    wait(lambda: "Announced Meshtastic gateway" in g.logs().partition("Waiting for MeshTadpole")[2],
+         "USB reconnect")
     verify()
     print("PASS: simulated unplug and reconnect, single real Supervisor discovery record")
     instance = f"docker inspect --format '{{{{.Id}}}}' {CONTAINER}"

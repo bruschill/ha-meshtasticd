@@ -30,6 +30,8 @@ Allow two virtual CPUs, 4 GiB of guest RAM and at least 12 GiB of free space. Th
 
 The VM uses QEMU user networking with outbound access. SSH and the temporary radio tunnel listen only on localhost. It has no host folder sharing, physical USB passthrough or access to production settings. A temporary [CONFIG disk](https://contributors.home-assistant.io/os/operating-system/debugging/#ssh-on-port-22222) installs a new SSH key. The runner stops QEMU and discards the test directory on normal exit or a test failure. It accepts no address or login for another installation.
 
+The VM receives only Git-tracked app files with your local edits. Stage new app files with Git before testing them. Each version gets a clean build directory.
+
 The suite checks that Supervisor recognizes the public repository. It installs the local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. In a second installation, the guest uses a simulated USB device and radio profile. The test upgrades the original 0.7.0 source to the candidate, checks one Supervisor discovery record across reconnects, takes an app backup, damages the guest’s channel file and restores it. It verifies the identity, region, channel and key after a guest reboot.
 
 This tests the app’s side of discovery. Follow the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi) to verify physical radio traffic and the integration’s discovery prompt on a supported release.
