@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       image:
-        description: Registry path for a manually requested or tagged build
+        description: Registry path for an approved release build
         type: string
         default: ""
 

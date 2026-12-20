@@ -42,10 +42,14 @@ The test builds the app, simulates USB insertion, removal, reconnection and mult
 
 ### Prebuilt images
 
-Until the 1.0 release, the registry package stays private and Home Assistant builds from source. No registry login is needed on the Pi.
+Home Assistant builds from source. Before 1.0, the test jobs build both architectures without uploading images. Manual runs of **Test and build Tadpole** run the same tests. To keep a local image, run `docker build -t ha-meshtasticd:local meshtasticd` on the target architecture.
 
-- Run **Test and build Tadpole** manually on `main` for a private snapshot tagged `sha-<commit>`.
-- For a release, tag the candidate commit `vX.Y.Z` matching `version` in `meshtasticd/config.yaml`. The workflow publishes the tested images as one multi-architecture image at `ghcr.io/bruschill/ha-meshtasticd:X.Y.Z`. Use a new version for each release.
-- At 1.0, review the package contents and visibility before making it public. Verify that both platforms can pull the release without credentials before adding `image: ghcr.io/bruschill/ha-meshtasticd` to the default branch. For later releases, publish and verify the tagged image before merging the version bump.
+For the first public release, review the image contents and treat every registry upload as public. The workflow requires all of the following before it can push any image.
+
+- The repository variable `TADPOLE_PUBLISH_IMAGES` is explicitly set to `true`.
+- A pushed Git tag matches `vX.Y.Z` and the version in `meshtasticd/config.yaml`. Only stable versions starting at 1.0.0 qualify.
+- The simulator passes on the architecture being uploaded. Both builds must succeed before the combined image is published.
+
+Verify that both platforms can pull `ghcr.io/bruschill/ha-meshtasticd:X.Y.Z` without credentials before adding `image: ghcr.io/bruschill/ha-meshtasticd` on the default branch. Use a new version for each release. Publish and verify the tagged image before merging each version bump.
 
 For a daemon update, review the upstream release and radio profiles, change the digest and version check in the Dockerfile, run the tests and bump the app version in `config.yaml`. Back up the installed app before upgrading.

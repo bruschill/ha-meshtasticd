@@ -12,23 +12,40 @@ permissions:
 
 jobs:
   test:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
+    if: github.ref_type != 'tag'
     uses: ./.github/workflows/test.yml
 
+  release:
+    if: >-
+      github.repository == 'bruschill/ha-meshtasticd' &&
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      vars.TADPOLE_PUBLISH_IMAGES == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a matching stable release at or above 1.0.0
+        id: check
+        run: |
+          version=$(yq -r '.version' meshtasticd/config.yaml)
+          [[ "$version" =~ ^[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: release
     permissions:
       contents: read
       packages: write
-    if: >-
-      github.repository == 'bruschill/ha-meshtasticd' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
     uses: ./.github/workflows/test.yml
     with:
       image: ghcr.io/bruschill/ha-meshtasticd
 
   publish:
-    needs: build
+    needs: [release, build]
     permissions:
       contents: read
       packages: write
@@ -36,31 +53,19 @@ jobs:
     timeout-minutes: 10
     env:
       IMAGE: ghcr.io/bruschill/ha-meshtasticd
+      TARGET: ghcr.io/bruschill/ha-meshtasticd:${{ needs.release.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Select the snapshot or release tag
-        run: |
-          tag="sha-$GITHUB_SHA"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            tag=$(yq -r '.version' meshtasticd/config.yaml)
-            [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$tag" ]]
-          fi
-          echo "TARGET=$IMAGE:$tag" >> "$GITHUB_ENV"
       - name: Publish and verify both architectures
         env:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if result=$(docker buildx imagetools inspect "$TARGET" 2>&1); then
-              echo "Refusing to overwrite $TARGET"
-              exit 1
-            elif [[ "$result" != *"not found"* ]]; then
-              echo "$result"
-              exit 1
-            fi
+          if result=$(docker buildx imagetools inspect "$TARGET" 2>&1); then
+            echo "Refusing to overwrite $TARGET"
+            exit 1
+          elif [[ "$result" != *"not found"* ]]; then
+            echo "$result"
+            exit 1
           fi
           docker buildx imagetools create --tag "$TARGET" \
             "$IMAGE:build-$GITHUB_RUN_ID-arm64" "$IMAGE:build-$GITHUB_RUN_ID-amd64"
