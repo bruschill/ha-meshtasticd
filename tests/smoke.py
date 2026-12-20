@@ -183,6 +183,13 @@ exec sleep 60
 
 def check_discovery(cid, server, folder, port):
     wait_for_log(cid, "Waiting for MeshTadpole")
+    # No radio is a healthy state. HEALTHCHECK NONE used to strand
+    # Supervisor in startup even though the monitor was running.
+    deadline = time.monotonic() + 20
+    while docker("inspect", "--format", "{{.State.Health.Status}}", cid).stdout.strip() != "healthy":
+        if time.monotonic() >= deadline:
+            raise TimeoutError("USB monitor health check")
+        time.sleep(1)
     wait_for_port(cid, False)
     assert request_count(server) == 0
     attach(folder / "usb", "radio")

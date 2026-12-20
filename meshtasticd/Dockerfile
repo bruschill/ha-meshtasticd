@@ -17,4 +17,8 @@ RUN command -v setpriv && test "$(meshtasticd --version)" = "2.7.26.54e0d8d" && 
     test -s /etc/meshtasticd/available.d/lora-usb-meshstick-1262.yaml && \
     chmod 0755 /usr/local/bin/start-meshtasticd
 WORKDIR /data
+# Override the inherited HEALTHCHECK NONE. Supervisor waits for a healthy
+# event even while the monitor is waiting for a USB stick.
+HEALTHCHECK --start-period=15s --interval=30s --timeout=3s \
+    CMD find /dev/shm/tadpole-monitor -mmin -1 -print | grep -q .
 CMD ["/usr/local/bin/start-meshtasticd"]

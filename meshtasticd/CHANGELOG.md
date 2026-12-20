@@ -1,3 +1,9 @@
+# 0.8.0
+
+- Fix the app getting stuck in **Starting** while waiting for a radio. Supervisor now checks that the USB monitor is running, even with the stick unplugged.
+- Announce the gateway through the local Supervisor API socket when available. Keep the existing token method for older installations.
+- Test installation, upgrades from 0.7.0, USB reconnects, discovery, backups, recovery and reboots in a disposable Home Assistant OS virtual machine. The radio is simulated.
+
 # 0.7.0
 
 - Choose warnings, normal status or extra startup checks in **Configuration**. The app replaces raw daemon output with fixed messages at all three levels.

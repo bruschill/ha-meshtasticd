@@ -37,7 +37,11 @@ ulimit -c 0
 version=$("${restrict[@]}" meshtasticd --version 2>/dev/null)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9a-f]+$ ]] || exit 1
 info "MeshTadpole USB monitor. Firmware: meshtasticd $version."
-if [[ -z "$supervisor_token" ]]; then
+supervisor_socket=/run/supervisor/api/supervisor.sock
+if [[ -S "$supervisor_socket" ]]; then
+    supervisor_token=""
+    debug "Using the Supervisor API socket."
+elif [[ -z "$supervisor_token" ]]; then
     info "Supervisor discovery unavailable. Manual TCP setup is available."
 fi
 usb_root=${USB_SYSFS:-/sys/bus/usb/devices}
@@ -76,12 +80,21 @@ gateway_ready() {
 
 announce_gateway() {
     # Keep the token out of process arguments and bypass HTTP proxies.
-    local response
+    local response header=""
+    local -a auth
+    if [[ -S "$supervisor_socket" ]]; then
+        auth=(--unix-socket "$supervisor_socket")
+    elif [[ -n "$supervisor_token" ]]; then
+        auth=(--header @-)
+        header="Authorization: Bearer $supervisor_token"
+    else
+        return 1
+    fi
     response=$(curl --disable --silent --show-error --max-time 3 --noproxy '*' \
         --write-out '\n%{http_code}' --max-filesize 16384 \
-        --header @- --header 'Content-Type: application/json' \
+        "${auth[@]}" --header 'Content-Type: application/json' \
         --data '{"service":"meshtastic","config":{"port":4403}}' \
-        http://supervisor/discovery <<< "Authorization: Bearer $supervisor_token") || return 1
+        http://supervisor/discovery <<< "$header") || return 1
     [[ "${response##*$'\n'}" == 2?? ]] || return 1
     # Supervisor returns one object with the discovery UUID in hexadecimal.
     jq -se 'length == 1 and (.[0] | .result == "ok" and
@@ -243,7 +256,7 @@ monitor_node() {
     elif (( SECONDS - active_at >= stall_timeout )); then
         echo "No daemon scheduling progress for ${stall_timeout}s. Restarting meshtasticd."
     else
-        if [[ "$ready" == true && "$progressing" == true && -n "$supervisor_token" && $SECONDS -ge $announce_at ]]; then
+        if [[ "$ready" == true && "$progressing" == true && ( -S "$supervisor_socket" || -n "$supervisor_token" ) && $SECONDS -ge $announce_at ]]; then
             refresh_discovery
         fi
         return 0
@@ -262,6 +275,8 @@ last=initial
 retry_at=0
 while true; do
     scan_usb
+    # Keep the liveness marker in RAM, including when startup is paused.
+    : > /dev/shm/tadpole-monitor
     if [[ -n "$pid" ]]; then remember_config; fi
     if [[ "$last" != "$found" ]]; then
         stop_node

@@ -6,7 +6,7 @@ on:
     - cron: '17 4 * * 4'
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "test/**"]
     tags: ["v*"]
 
 permissions:
@@ -16,6 +16,30 @@ jobs:
   test:
     if: github.ref_type != 'tag'
     uses: ./.github/workflows/test.yml
+
+  haos:
+    name: Home Assistant OS lifecycle
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # Install the original 0.7.0 release before updating.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+      - name: Install virtual machine tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf mtools acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Test Supervisor install, upgrade, discovery, backups and reboot
+        run: uv run tests/haos.py
 
   release:
     if: >-

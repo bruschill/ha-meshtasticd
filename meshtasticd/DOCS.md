@@ -97,9 +97,14 @@ The app only prints selected events. It suppresses raw firmware output at every 
 
 ## Troubleshooting
 
+**Running** means the app is monitoring USB. It can be waiting for the radio or protecting damaged settings. Check the log at **info** level for **Meshtastic TCP gateway listening** to confirm the gateway is ready.
+
+From 0.8.0 the app prefers the local Supervisor API socket for discovery. Older hosts can still use the Supervisor token. The Meshtastic integration must also support discovery to offer setup in Home Assistant.
+
 | Symptom | What to check |
 | --- | --- |
 | Missing from the app store | Verify the repository URL, select **Check for updates**, refresh the page and inspect **Settings → System → Logs → Supervisor**. |
+| Stuck in Starting on 0.7.0 | Back up the app and update to 0.8.0 or later. The new health check runs even without USB. |
 | Waiting for MeshTadpole USB or cannot open the CH341 bridge | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
 | Multiple CH341 SPI devices found | Disconnect all other adapters with USB ID `1a86:5512`. The app pauses to avoid selecting the wrong one. |
 | Unsupported CH341 USB product | Disconnect other USB programmers. The app looks for names starting with MeshStick, MeshToad, MeshTadpole or Mesh Tadpole. For another name, verify the product family with the vendor. Keep the serial number private. |

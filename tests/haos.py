@@ -1,0 +1,266 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["meshtastic==2.7.11", "pyyaml==6.0.3"]
+# ///
+"""Exercise a disposable HAOS guest. Never takes a host, token, or existing VM."""
+import hashlib
+import io
+import json
+import lzma
+import platform
+import shlex
+import shutil
+import socket
+import subprocess
+import tarfile
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+import yaml
+
+from smoke import APP, configure_test_radio, connect, verify_settings
+
+PREVIOUS = "196b91b4bf5d1c3e6555c2e0953630ddfc7b4cf9"
+SLUG = "local_meshtasticd"
+APP_DIR = "/mnt/data/supervisor/apps/local/meshtasticd"
+DATA = f"/mnt/data/supervisor/apps/data/{SLUG}"
+CONTAINER = f"app_{SLUG}"
+REPO = "https://github.com/bruschill/ha-meshtasticd"
+DISKS = {
+    ("Darwin", "arm64"): ("generic-aarch64", "1616dd368542591f7b144fc4b21fae51c8d1d23b4545a5b3904011d11ed724a3"),
+    ("Linux", "x86_64"): ("ova", "756ec485b1b153099ca53e88a5eebd63a801d56b791afe5c6d63ef94a35dc02d"),
+}
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def wait(check, description, timeout=60):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if result := check():
+            return result
+        time.sleep(2)
+    raise TimeoutError(description)
+
+
+class Guest:
+    def __init__(self, directory, ssh_port):
+        self.directory = directory
+        self.ssh = ["ssh", "-F", "/dev/null", "-i", "key", "-p", str(ssh_port),
+                    "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+                    "-o", "StrictHostKeyChecking=accept-new", "-o", "UserKnownHostsFile=known_hosts",
+                    "-o", "LogLevel=ERROR", "root@127.0.0.1"]
+
+    def run(self, command, payload=b"", *, optional=False):
+        result = subprocess.run([*self.ssh, command], input=payload, cwd=self.directory,
+                                capture_output=True, timeout=660)
+        if result.returncode:
+            if optional:
+                return ""
+            raise RuntimeError(f"Guest command failed ({result.returncode}): {command[:100]}")
+        return result.stdout.decode().strip()
+
+    def ready(self):
+        info = self.run("ha info --raw-json", optional=True)
+        if info and (status := json.loads(info).get("data")):
+            if status["state"] == "running" and status["homeassistant"] != "landingpage":
+                if self.run("docker exec homeassistant test -S /run/supervisor/api/supervisor.sock && echo ok", optional=True):
+                    return status
+        return None
+
+    def api(self, path, body=None):
+        # Core's Unix socket authenticates the request inside the guest.
+        args = ["docker", "exec", "-i", "homeassistant", "curl", "-sS", "--max-time", "600",
+                "--unix-socket", "/run/supervisor/api/supervisor.sock", "http://supervisor/" + path]
+        if body is not None:
+            args += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
+        response = json.loads(self.run(shlex.join(args), json.dumps(body).encode()))
+        if response["result"] != "ok":
+            raise RuntimeError(f"{path}: {response.get('message', 'Supervisor failed')}")
+        return response["data"]
+
+    def app(self, action, body=None):
+        return self.api(f"addons/{SLUG}/{action}", None if action == "info" else body or {})
+
+    def deploy(self, *, previous=False, simulate=False):
+        # Transfer tracked baseline files or the candidate app, never host data.
+        files = io.BytesIO()
+        if previous:
+            files.write(subprocess.check_output(["git", "archive", PREVIOUS + ":meshtasticd"]))
+        else:
+            with tarfile.open(fileobj=files, mode="w") as archive:
+                for path in APP.rglob("*"):
+                    if path.is_file() and not path.is_symlink():
+                        archive.add(path, arcname=path.relative_to(APP))
+        self.run(f"mkdir -p {APP_DIR} && cd {APP_DIR} && tar -xf -", files.getvalue())
+        if simulate:
+            profile = yaml.safe_load((APP / "meshtasticd.yaml").read_text())
+            profile["Lora"]["Module"] = "sim"
+            profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
+            self.run(f"cat > {APP_DIR}/meshtasticd.yaml", yaml.safe_dump(profile).encode())
+            self.run(f"cat >> {APP_DIR}/Dockerfile", b"""
+ENV USB_SYSFS=/sim/usb DISCOVERY_REFRESH_SECONDS=8
+RUN mkdir -p /sim/usb/radio && cd /sim/usb/radio && echo 1a86 > idVendor && echo 5512 > idProduct && echo 3 > devnum && echo 1234ABCD > serial && echo 'MESHSTICK 1262' > product
+""")
+        self.api("store/reload", {})
+
+    def discovery(self):
+        return [item for item in self.api("discovery")["discovery"] if item["service"] == "meshtastic"]
+
+    def logs(self):
+        return self.run(f"docker logs {CONTAINER} 2>&1", optional=True)
+
+    @contextmanager
+    def client(self):
+        local = port()
+        address = self.app("info")["ip_address"]
+        with subprocess.Popen([*self.ssh[:-1], "-o", "ExitOnForwardFailure=yes", "-N",
+                               "-L", f"127.0.0.1:{local}:{address}:4403", self.ssh[-1]],
+                              cwd=self.directory) as tunnel:
+            try:
+                # Never open a probe connection to the single-client radio.
+                wait(lambda: self.run(f"docker exec {CONTAINER} grep -q ':1133 .* 0A ' /proc/net/tcp /proc/net/tcp6 && echo ok", optional=True), "TCP listener")
+                with connect(local) as client:
+                    yield client
+            finally:
+                tunnel.terminate()
+
+
+def exercise(g):
+    version = yaml.safe_load((APP / "config.yaml").read_text())["version"]
+    g.deploy()
+    g.app("install")
+    g.app("start")
+    info = g.app("info")
+    assert info["version"] == version and info["state"] == "started"
+    assert info["protected"] and info["apparmor"] == "default"
+    assert info["network"] == {"4403/tcp": None}
+    assert "Waiting for MeshTadpole" in g.logs() and not g.discovery()
+    g.app("options", {"options": {"log_level": "debug"}})
+    g.app("restart")
+    assert "Using the Supervisor API socket" in g.logs()
+    g.app("uninstall")
+    print("PASS: fresh candidate install, no USB, protection, options, restart and uninstall")
+
+    g.deploy(previous=True, simulate=True)
+    g.app("install")
+    assert g.app("info")["version"] == "0.7.0"
+    # 0.7.0's inherited HEALTHCHECK NONE keeps Supervisor waiting for a health
+    # event. Let it start asynchronously and stop it after configuring the node.
+    def start_previous():
+        g.run(f"ha apps start {SLUG} >/dev/null 2>&1 </dev/null &")
+        wait(lambda: "Meshtastic TCP gateway listening" in g.logs(), "0.7.0 gateway")
+
+    start_previous()
+    with g.client() as client:
+        node = client.myInfo.my_node_num
+        configure_test_radio(client)
+    g.app("stop")
+    # Firmware generates the public key after the first region configuration.
+    start_previous()
+    with g.client() as client:
+        public = verify_settings(client, node)
+    g.app("stop")
+    g.deploy(simulate=True)
+    g.app("update")
+    g.app("options", {"options": {"log_level": "debug"}})
+    g.app("start")
+    assert g.app("info")["version"] == version
+
+    def verify():
+        wait(lambda: "Announced Meshtastic gateway" in g.logs(), "Supervisor announcement")
+        assert "Using the Supervisor API socket" in g.logs()
+        with g.client() as client:
+            assert verify_settings(client, node) == public
+        records = g.discovery()
+        assert len(records) == 1 and records[0]["addon"] == SLUG
+        assert records[0]["config"] == {"port": 4403}
+
+    verify()
+    print("PASS: 0.7.0 upgrade preserves identity, region, owner, channel and key")
+    g.run(f"docker exec {CONTAINER} mv /sim/usb/radio /sim/offline")
+    wait(lambda: "Waiting for MeshTadpole" in g.logs(), "USB removal")
+    g.run(f"docker exec {CONTAINER} mv /sim/offline /sim/usb/radio")
+    wait(lambda: g.logs().count("Announced Meshtastic gateway") >= 2, "USB reconnect")
+    verify()
+    print("PASS: simulated unplug and reconnect, single real Supervisor discovery record")
+    instance = f"docker inspect --format '{{{{.Id}}}}' {CONTAINER}"
+    before = g.run(instance)
+    backup = g.api("backups/new/partial", {"addons": [SLUG]})["slug"]
+    assert g.app("info")["state"] == "started" and g.run(instance) != before
+    verify()
+    g.app("stop")
+    g.run(f"printf corrupt > {DATA}/node/prefs/channels.proto")
+    g.app("start")
+    assert "Missing or invalid saved preferences" in g.logs()
+    assert "Starting meshtasticd" not in g.logs()
+    g.api(f"backups/{backup}/restore/partial", {"addons": [SLUG]})
+    if g.app("info")["state"] == "stopped":
+        g.app("start")
+    verify()
+    print("PASS: cold Supervisor backup, damaged preferences blocked and real restore")
+
+    boot_id = "cat /proc/sys/kernel/random/boot_id"
+    old = g.run(boot_id)
+    g.run("systemctl reboot", optional=True)
+
+    def rebooted():
+        current = g.run(boot_id, optional=True)
+        return current and current != old and g.ready()
+
+    wait(rebooted, "HAOS reboot", 360)
+    verify()
+    print("PASS: automatic startup, settings and discovery after a guest reboot")
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Run without Python optimization to enable assertions")
+    board, digest = DISKS[platform.system(), platform.machine()]
+    image = f"haos_{board}-18.4.qcow2.xz"
+    with tempfile.TemporaryDirectory(prefix="tadpole-haos-") as tmp:
+        directory = Path(tmp)
+        print(f"Downloading and verifying {image}")
+        archive = directory / image
+        subprocess.run(["curl", "-fLsS", "--retry", "3", "--max-time", "420", "-o", archive,
+                        f"https://github.com/home-assistant/operating-system/releases/download/18.4/{image}"],
+                       check=True)
+        with archive.open("rb") as data:
+            if hashlib.file_digest(data, "sha256").hexdigest() != digest:
+                raise RuntimeError("Unexpected HAOS image checksum")
+        base = directory / "base.qcow2"
+        with lzma.open(archive) as disk, base.open("wb") as target:
+            shutil.copyfileobj(disk, target)
+        base.chmod(0o400)
+        archive.unlink()
+        ssh_port = port()
+        g = Guest(directory, ssh_port)
+        boot = Path(__file__).resolve().with_name("boot-haos.sh")
+        with subprocess.Popen(["bash", boot, base, str(ssh_port)], cwd=directory) as vm:
+            try:
+                def ready():
+                    if vm.poll() is not None:
+                        raise RuntimeError("QEMU failed to boot")
+                    return g.ready()
+
+                status = wait(ready, "Supervisor and Core startup", 900)
+                assert status["hassos"] == "18.4" and status["supported"]
+                print("PASS: HAOS", status["hassos"], status["arch"], "Supervisor",
+                      status["supervisor"], "Core", status["homeassistant"])
+                g.run("ha store add " + REPO)
+                assert any(a["slug"] == "23305127_meshtasticd" for a in g.api("store")["addons"])
+                print("PASS: GitHub repository recognized by the app store")
+                exercise(g)
+            finally:
+                vm.terminate()
+                vm.wait(timeout=30)
+
+
+if __name__ == "__main__":
+    main()
