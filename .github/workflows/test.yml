@@ -51,6 +51,12 @@ jobs:
           bash -n meshtasticd/run.sh
           uv run tests/smoke.py
           test "$(docker image inspect --format '{{.Architecture}}' ha-meshtasticd:test)" = "${{ matrix.arch }}"
+      - name: Report known vulnerabilities in the tested image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ha-meshtasticd:test
+          output-format: table
+          fail-build: false
       - name: Stage the tested image for the manifest
         if: inputs.image != ''
         env:

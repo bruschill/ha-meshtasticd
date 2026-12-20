@@ -24,7 +24,7 @@ Use the button above or follow these steps in Home Assistant OS.
 
 ## Scope
 
-- One factory-configured [MeshTadpole](https://www.elecrow.com/meshtadpole-sx1262-usb-stick.html). The monitor matches USB ID `1a86:5512`. The daemon reads the USB product information to select a radio profile. This ID is shared with other CH341 SPI devices. Use only one matching adapter and keep unrelated SPI programmers disconnected.
+- One factory-configured [MeshTadpole](https://www.elecrow.com/meshtadpole-sx1262-usb-stick.html). The monitor checks USB ID `1a86:5512` and a [recognized product family](meshtasticd/DOCS.md#troubleshooting). The daemon reads the USB product information to select a radio profile. This ID is shared with other CH341 SPI devices. Use only one matching adapter and keep unrelated SPI programmers disconnected.
 - Raspberry Pi with 64-bit Home Assistant OS (`aarch64`). The image also provides `amd64` for x86 hosts.
 - The [upstream Debian image](https://hub.docker.com/r/meshtastic/meshtasticd) is pinned to the multi-architecture digest for version `2.7.26.54e0d8d`. The Pi builds a small wrapper locally.
 - The [Supervisor USB setting](https://developers.home-assistant.io/docs/apps/configuration/) exposes the raw USB bus. The app needs no privileged mode, host networking, general Supervisor API access or access to your Home Assistant configuration.
@@ -42,7 +42,15 @@ The test builds the app, simulates USB insertion, removal, reconnection and mult
 
 [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) checks the app manifest and shell scripts, then runs the simulator on native ARM64 and AMD64 runners for pull requests and pushes to main. The [hardware checklist](meshtasticd/DOCS.md) covers the separate Supervisor install, physical Tadpole and radio tests.
 
-See [Contributing](CONTRIBUTING.md) for local checks. Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change. The app keeps its USB access limited to the Supervisor USB mapping, which exposes the entire raw USB bus. Only the simulated tests run with all Linux capabilities dropped. Verify real USB access with protection mode enabled.
+See [Contributing](CONTRIBUTING.md) for local checks. Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change. The app keeps its USB access limited to the Supervisor USB mapping, which exposes the entire raw USB bus.
+
+### Runtime permissions and scanning
+
+The daemon runs with `no_new_privs`. When Linux allows it, the launcher also removes all capabilities from the daemon’s bounding set. The monitor keeps the container’s existing permissions to read USB and process state, check files and stop the daemon. The simulator checks the launcher with Docker’s default permissions and runs the radio tests as a restricted user. Verify USB access on the Pi with protection mode enabled.
+
+Keep [Home Assistant’s default AppArmor profile](https://contributors.home-assistant.io/apps/guides/security/#apparmor) until a narrower profile has been tested on Home Assistant OS. A custom profile replaces the default. On a dedicated test host, check audit logs during USB reconnects, preference checks, configuration writes, watchdog recovery, Supervisor discovery and backup restores. Test enforcement before shipping a profile. Docker Desktop cannot verify these host rules.
+
+Each fresh build updates Debian packages from the configured stable and security repositories. The firmware version stays pinned. On every tested build and each Thursday, [Grype](https://github.com/anchore/scan-action) scans the local image on each architecture. Open the **Report known vulnerabilities** step in each simulator job for the findings. Scanner failures fail the job. Findings are reported for review and do not block builds. Before a release, check available fixes and review any remaining high or critical findings against the pinned image.
 
 ### Prebuilt images
 

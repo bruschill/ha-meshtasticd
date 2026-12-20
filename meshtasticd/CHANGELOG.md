@@ -1,3 +1,11 @@
+# 0.7.0
+
+- Choose warnings, normal status or extra startup checks in **Configuration**. The app replaces raw daemon output with fixed messages at all three levels.
+- Pause on unknown CH341 USB products. Report profile, identity and USB access problems without printing the USB serial or raw product string.
+- Prevent the daemon from gaining privileges and drop its Linux capabilities when the runtime permits it. Keep Home Assistant's default AppArmor profile.
+- Update Debian packages during the build while keeping the firmware pinned.
+- Scan both tested images for known vulnerabilities on every build and weekly. Review the reports in GitHub Actions. Image uploads remain disabled for 0.x.
+
 # 0.6.0
 
 - Back up before upgrading. Connect the original factory-programmed radio on first start. The app remembers its USB product and serial fingerprint once it starts listening. A different or unidentified adapter pauses startup.

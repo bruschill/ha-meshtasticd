@@ -1,2 +1,6 @@
+configuration:
+  log_level:
+    name: Log level
+    description: Choose warnings only (warn), normal status (info) or extra startup checks (debug). Raw radio output stays hidden.
 network:
   4403/tcp: Meshtastic TCP API (unauthenticated). Leave blank for Home Assistant only.

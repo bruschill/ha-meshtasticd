@@ -11,7 +11,7 @@ Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Discon
 3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the base image and builds the app.
 4. Attach the antenna before plugging in the Tadpole. Leave the host port blank, keep protection mode enabled and start the app. Check **Log** for radio detection.
 
-Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the USB product, the daemon’s `autoconf: Using` profile and **Meshtastic TCP gateway listening**. A CH341 bridge alone does not identify a radio. The app can stay running while the radio is absent.
+Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the radio family and **Meshtastic TCP gateway listening**. A **Loaded** line identifies a recognized profile. A CH341 bridge alone does not identify a radio. The app can stay running while the radio is absent.
 
 **Updating an existing installation?** Back up the app first. Leave only the original radio connected. Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. See [backup and recovery](#5-backup-and-recovery) before changing radios.
 
@@ -85,14 +85,25 @@ The app stores a fingerprint of the USB product and serial in app data. Duplicat
 
 The app checks the saved preference format and version used by the pinned firmware. A new node may lack a config file until the first edit. Once observed, the file must remain present. These checks detect missing files and structural damage. They cannot identify every change to an otherwise readable file. Older backups can lack the tracking files.
 
+## 6. Log settings
+
+In the app's **Configuration** tab, choose a **Log level**, save and restart the app. The restart briefly disconnects the radio.
+
+- **info** (default) shows USB, startup, connection and discovery events.
+- **warn** shows problems that may need attention. Switch back to **info** before following the setup steps.
+- **debug** also shows the privilege limits and the results of the USB identity and preference checks.
+
+The app only prints selected events. It suppresses raw firmware output at every level because that output can contain keys, names, messages and device identifiers. This setting only affects this app. Review logs before sharing them.
+
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
 | Missing from the app store | Verify the repository URL, select **Check for updates**, refresh the page and inspect **Settings → System → Logs → Supervisor**. |
-| Waiting for MeshTadpole USB or could not locate CH341 | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
+| Waiting for MeshTadpole USB or cannot open the CH341 bridge | Check the antenna and USB connection, unplug any other CH341 adapters and restart the app. Check that the OS lists the USB device. A serial port is unnecessary. |
 | Multiple CH341 SPI devices found | Disconnect all other adapters with USB ID `1a86:5512`. The app pauses to avoid selecting the wrong one. |
-| Unknown product, missing profile or blank MAC | Save the USB product name and startup error. Confirm the hardware revision and factory EEPROM programming with the vendor before changing anything. |
+| Unsupported CH341 USB product | Disconnect other USB programmers. The app looks for names starting with MeshStick, MeshToad, MeshTadpole or Mesh Tadpole. For another name, verify the product family with the vendor. Keep the serial number private. |
+| USB radio profile unavailable or invalid radio identity | Confirm the hardware revision and factory programming with the vendor. The pinned daemon must also have a matching radio profile. |
 | Different USB radio or missing identity | Reconnect the original stick. Verify the USB product and serial are available. Keep the backup. |
 | Missing or invalid saved preferences | Stop the app and restore the last known-good app backup. Avoid deleting individual files. |
 | Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |

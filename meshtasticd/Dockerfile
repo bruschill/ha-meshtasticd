@@ -4,12 +4,15 @@ LABEL org.opencontainers.image.source="https://github.com/bruschill/ha-meshtasti
       org.opencontainers.image.description="Meshtasticd for MeshTadpole on Home Assistant OS"
 
 # curl and jq handle discovery. protoc checks stored preferences before startup.
-RUN apt-get update && apt-get install -y --no-install-recommends curl jq protobuf-compiler && \
+# Refresh Debian packages inherited from the pinned firmware image.
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends && \
+    apt-get install -y --no-install-recommends curl jq protobuf-compiler && \
     rm -rf /var/lib/apt/lists/*
 
 COPY meshtasticd.yaml /etc/meshtasticd/config.yaml
 COPY run.sh /usr/local/bin/start-meshtasticd
-RUN test "$(meshtasticd --version)" = "2.7.26.54e0d8d" && \
+RUN command -v setpriv && test "$(meshtasticd --version)" = "2.7.26.54e0d8d" && \
     test -s /etc/meshtasticd/available.d/lora-usb-meshtoad-e22.yaml && \
     test -s /etc/meshtasticd/available.d/lora-usb-meshstick-1262.yaml && \
     chmod 0755 /usr/local/bin/start-meshtasticd

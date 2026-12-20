@@ -24,7 +24,7 @@ IMAGE = "ha-meshtasticd:test"
 
 def docker(*args, check=True, timeout=30):
     return subprocess.run(["docker", *args], text=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE if args[0] == "logs" else None,
+                          stderr=subprocess.STDOUT if args[0] == "logs" else None,
                           check=check, timeout=timeout)
 
 
@@ -106,7 +106,8 @@ def simulator(folder, discovery=None, image=IMAGE):
         port = int(docker("port", cid, "4403/tcp").stdout.strip().rsplit(":", 1)[1])
         yield cid, port
     except Exception:
-        print(docker("logs", "--tail", "25", cid, check=False).stdout)
+        if image == IMAGE:
+            print(docker("logs", "--tail", "25", cid, check=False).stdout)
         raise
     finally:
         docker("stop", "-t", "9", cid, check=False)
@@ -133,6 +134,51 @@ def connect(port):
 
 def request_count(server):
     return docker("logs", server).stdout.count("discovery request")
+
+
+def check_diagnostics(folder):
+    radio = attach(folder / "usb", "programmer")
+    (radio / "product").write_text("CH341 Programmer SECRET\n")
+    options = folder / "data/options.json"
+    options.write_text('{"log_level":"warn"}')
+    with simulator(folder) as (cid, _):
+        wait_for_log(cid, "Unsupported CH341")
+        wait_for_port(cid, False)
+        logs = docker("logs", cid).stdout
+        assert "SECRET" not in logs and "USB monitor" not in logs and "detected" not in logs
+        assert not (folder / "data/radio.sha256").exists()
+
+    # Exercise the default Docker capability set with isolated, disposable data.
+    (radio / "product").write_text("MESHSTICK SECRET\n")
+    options.write_text('{"log_level":"debug"}')
+    fake = folder / "fake-daemon"
+    fake.write_text("""#!/bin/bash
+if [[ $1 == --version ]]; then echo 2.7.26.54e0d8d; exit; fi
+cat /proc/$$/status > /tmp/daemon-status
+echo "CH341 Serial 1234ABCD"
+echo "autoconf: Using lora-usb-meshstick-1262.yaml as config file for SECRET"
+echo "channel PSK=SECRET MESSAGE=SECRET" >&2
+echo "autoconf: Unable to use SECRET" >&2
+exec sleep 60
+""")
+    fake.chmod(0o755)
+    cid = docker("run", "-d", "--network=none", "--init", "--tmpfs", "/data",
+                 "-v", f"{options}:/data/options.json:ro",
+                 "-v", f"{fake}:/usr/bin/meshtasticd:ro",
+                 "-e", "USB_SYSFS=/fixture", "-v", f"{folder}/usb:/fixture:ro", IMAGE).stdout.strip()
+    try:
+        wait_for_log(cid, "USB radio profile unavailable")
+        logs = docker("logs", cid).stdout
+        assert "Loaded MeshStick 1262" in logs and "USB identity check passed" in logs
+        assert "SECRET" not in logs and "1234ABCD" not in logs
+        status = docker("exec", cid, "cat", "/tmp/daemon-status").stdout
+        fields = dict(line.split(":", 1) for line in status.splitlines() if ":" in line)
+        assert int(fields["CapEff"], 16) == 0 and int(fields["NoNewPrivs"]) == 1
+    finally:
+        docker("rm", "-fv", cid, check=False)
+    shutil.rmtree(radio)
+    options.write_text("{}")
+    print("PASS: unsupported USB, warn/debug levels, sanitized stdout and stderr, restricted daemon")
 
 
 def check_discovery(cid, server, folder, port):
@@ -338,6 +384,9 @@ def check_storage(folder):
 
 def main():
     manifest = yaml.safe_load((APP / "config.yaml").read_text())
+    assert manifest["options"]["log_level"] == "info"
+    assert manifest["schema"]["log_level"] == "list(warn|info|debug)"
+    assert manifest.get("apparmor", True)
     assert manifest["backup"] == "cold"
     assert manifest["discovery"] == ["meshtastic"]
     assert manifest["usb"] and manifest["ports"] == {"4403/tcp": None}
@@ -361,6 +410,7 @@ def main():
         profile["Lora"]["Module"] = "sim"
         profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
         (folder / "sim.yaml").write_text(yaml.safe_dump(profile))
+        check_diagnostics(folder)
         with supervisor() as discovery, simulator(folder, discovery) as (cid, port):
             node_id = check_discovery(cid, discovery[1], folder, port)
             check_recovery(cid, discovery[1], usb)
@@ -378,6 +428,10 @@ def main():
             wait_for_port(cid, True)
             with connect(port) as client:
                 verify_settings(client, node_id)
+            logs = docker("logs", cid).stdout.lower()
+            for private in ("1234abcd", "02:12:34:56:78:9a", "tadpole test", f"{node_id:08x}",
+                            str(node_id), "aaecawqfbgcicqolda0odw=="):
+                assert private not in logs
         assert (data / "options.json").read_text() == "{}"
         print("PASS: region and secondary channel survived container replacement")
         data.rename(folder / "smoke-data")

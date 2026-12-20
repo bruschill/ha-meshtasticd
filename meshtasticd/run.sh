@@ -8,9 +8,37 @@ unset SUPERVISOR_TOKEN HASSIO_TOKEN
 
 mkdir -p /data/node
 cd /data/node
-echo "MeshTadpole USB monitor. Firmware: meshtasticd $(meshtasticd --version)."
+log_level=info
+if [[ -r /data/options.json ]]; then
+    case "$(jq -r '.log_level // "info"' /data/options.json 2>/dev/null)" in
+        warn) log_level=warn ;;
+        debug) log_level=debug ;;
+        info) ;;
+        *) echo "Invalid log level. Using info." ;;
+    esac
+fi
+info() {
+    if [[ "$log_level" != warn ]]; then echo "$@"; fi
+}
+debug() {
+    if [[ "$log_level" == debug ]]; then echo "$@"; fi
+}
+
+# The app needs no extra Linux capabilities. Some runtimes already remove
+# SETPCAP and prevent further changes to the bounding set.
+restrict=(setpriv --no-new-privs)
+if setpriv --bounding-set=-all true 2>/dev/null; then
+    restrict+=(--bounding-set=-all)
+    debug "Dropping the daemon's Linux capabilities."
+else
+    debug "Runtime controls the capability limit. Blocking privilege gains."
+fi
+ulimit -c 0
+version=$("${restrict[@]}" meshtasticd --version 2>/dev/null)
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9a-f]+$ ]] || exit 1
+info "MeshTadpole USB monitor. Firmware: meshtasticd $version."
 if [[ -z "$supervisor_token" ]]; then
-    echo "Supervisor discovery unavailable. Manual TCP setup is available."
+    info "Supervisor discovery unavailable. Manual TCP setup is available."
 fi
 usb_root=${USB_SYSFS:-/sys/bus/usb/devices}
 if [[ ! -d "$usb_root" ]]; then
@@ -61,17 +89,22 @@ announce_gateway() {
         <<< "${response%$'\n'*}" >/dev/null 2>&1
 }
 
-report_radio() {
-    local product=""
-    if [[ -r "$1/product" ]]; then
-        read -r product < "$1/product" || product=""
-    fi
-    # This bridge is also used by programmers. The daemon selects the actual profile.
-    case "${product^^}" in
-        MESHSTICK*|MESHTOAD*|MESHTADPOLE*)
-            echo "USB radio product: ${product//[^a-zA-Z0-9 ._-]/?}. Check the autoconf line for the selected profile." ;;
-        *) echo "USB radio model unknown. Check the daemon's autoconf output and factory USB programming." ;;
-    esac
+# Never print a raw firmware line. Device names, packet contents and keys
+# can appear even in normal startup messages.
+daemon_events() {
+    local line
+    while IFS= read -r line; do
+        case "$line" in
+            "autoconf: Using lora-"*meshstick-1262.yaml*) info "Loaded MeshStick 1262 profile." ;;
+            "autoconf: Using lora-usb-meshtoad-e22.yaml"*) info "Loaded MeshToad E22 profile." ;;
+            "autoconf: Unable to find config for"*|"autoconf: Unable to use "*)
+                echo "USB radio profile unavailable. Check the model and factory programming." ;;
+            "autoconf: Could not locate any devices"*|"Could not initialize CH341"*)
+                echo "Cannot open the CH341 bridge. Check USB access and disconnect other adapters." ;;
+            *"Blank MAC Address not allowed"*) echo "Invalid radio identity. Check factory programming." ;;
+            *"Can't write prefs!"*) echo "Cannot save radio settings. Check storage space and permissions." ;;
+        esac
+    done
 }
 
 # meshtasticd 2.7.26 resets unreadable preferences to defaults. Check the
@@ -106,12 +139,23 @@ check_radio() {
         echo "Cannot identify this USB radio. Check factory programming and USB access. Startup paused."
         return 1
     fi
+    # Programmers can share this bridge ID. Never echo a USB descriptor.
+    case "${product^^}" in
+        "MESHSTICK 1262") info "USB radio product: MESHSTICK 1262." ;;
+        MESHSTICK*) info "USB radio product: MESHSTICK." ;;
+        MESHTOAD*) info "USB radio product: MESHTOAD." ;;
+        MESHTADPOLE*|"MESH TADPOLE"*) info "USB radio product: MESHTADPOLE." ;;
+        *)
+            echo "Unsupported CH341 USB product. Disconnect programmers and check the radio's factory programming."
+            return 1 ;;
+    esac
     radio_id=$(printf '%s\0%s' "$product" "$serial" | sha256sum) || return 1
     radio_id=${radio_id%% *}
     if [[ -e /data/radio.sha256 && "$(< /data/radio.sha256)" != "$radio_id" ]]; then
         echo "Different USB radio detected. Reconnect the original radio. Saved settings were left untouched."
         return 1
     fi
+    debug "USB identity check passed."
     if ! check_prefs; then
         echo "Missing or invalid saved preferences. Startup paused. Stop the app and restore a known-good backup."
         return 1
@@ -147,7 +191,7 @@ refresh_discovery() {
     # after a restart without deleting the user's discovery on USB loss.
     if announce_gateway; then
         if [[ "$announced" == false ]]; then
-            echo "Announced Meshtastic gateway to Supervisor."
+            info "Announced Meshtastic gateway to Supervisor."
             announced=true
         fi
         announce_at=$((SECONDS + refresh_interval))
@@ -180,7 +224,7 @@ monitor_node() {
                 mv /data/radio.tmp /data/radio.sha256
             fi
             remember_config
-            echo "Meshtastic TCP gateway listening on port 4403."
+            info "Meshtastic TCP gateway listening on port 4403."
             ready=true
         fi
         listening_at=$SECONDS
@@ -225,11 +269,11 @@ while true; do
         blocked=false
         retry_at=0
         case "$found" in
-            "") echo "Waiting for MeshTadpole USB. Attach the antenna before plugging it in." ;;
+            "") info "Waiting for MeshTadpole USB. Attach the antenna before plugging it in." ;;
             multiple) echo "Multiple CH341 SPI devices found. Connect just one MeshTadpole." ;;
             *)
-                echo "CH341 SPI device detected. Checking the MeshTadpole profile."
-                report_radio "${found%:*}" ;;
+                info "CH341 SPI device detected. Checking the MeshTadpole profile."
+                ;;
         esac
     fi
 
@@ -245,8 +289,10 @@ while true; do
             blocked=true
             continue
         fi
-        echo "Starting meshtasticd on internal TCP port 4403."
-        stdbuf -oL -eL meshtasticd --config=/etc/meshtasticd/config.yaml --fsdir=/data/node &
+        debug "Saved preference checks passed."
+        info "Starting meshtasticd on internal TCP port 4403."
+        "${restrict[@]}" stdbuf -oL -eL meshtasticd --config=/etc/meshtasticd/config.yaml --fsdir=/data/node \
+            > >(daemon_events) 2>&1 &
         pid=$!
         announce_at=0
         announced=false
