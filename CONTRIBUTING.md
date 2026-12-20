@@ -36,6 +36,8 @@ The suite checks that Supervisor recognizes the public repository. It installs t
 
 This tests the app’s side of discovery. Follow the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi) to verify physical radio traffic and the integration’s discovery prompt on a supported release.
 
+For a physical USB test on Apple silicon, see the [Mac test instructions and hardware report](tests/macos/README.md). The optional QEMU patch is confined to the test VM.
+
 ## Changes
 
 - Keep the host port closed by default. Avoid new privileges or a second TCP client.

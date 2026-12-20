@@ -1,0 +1,24 @@
+--- a/hw/usb/host-libusb.c
++++ b/hw/usb/host-libusb.c
+@@ -1014,6 +1014,21 @@
+     usb_host_detach_kernel(s);
+ 
+     libusb_get_device_descriptor(dev, &s->ddesc);
++#ifdef __APPLE__
++    /* Local HAOS lab: a freshly attached CH341 may have no active config.
++     * Make its endpoints visible to libusb before building guest mappings. */
++    if (s->ddesc.idVendor == 0x1a86 && s->ddesc.idProduct == 0x5512) {
++        int active = -1;
++        if (libusb_get_configuration(s->dh, &active) == 0 && active == 0) {
++            rc = libusb_claim_interface(s->dh, 0);
++            if (rc == 0) {
++                libusb_release_interface(s->dh, 0);
++            }
++            libusb_get_configuration(s->dh, &active);
++            fprintf(stderr, "Tadpole lab: claim %d, active config %d\n", rc, active);
++        }
++    }
++#endif
+     usb_host_get_port(s->dev, s->port, sizeof(s->port));
+ 
+     usb_host_reset_state(udev);
