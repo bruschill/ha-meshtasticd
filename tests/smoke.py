@@ -148,14 +148,25 @@ def check_diagnostics(folder):
         assert "SECRET" not in logs and "USB monitor" not in logs and "detected" not in logs
         assert not (folder / "data/radio.sha256").exists()
 
+    # A bridge without a readable label must never become the saved radio.
+    (radio / "product").unlink()
+    (radio / "busnum").write_text("1\n")
+    with simulator(folder) as (cid, _):
+        wait_for_log(cid, "Cannot identify this USB radio")
+        assert not (folder / "data/radio.sha256").exists()
+
     # Exercise the default Docker capability set with isolated, disposable data.
-    (radio / "product").write_text("MESHSTICK SECRET\n")
+    probe = folder / "tadpole-product"
+    probe.write_text("#!/bin/bash\n[[ $1 == /dev/bus/usb/001/003 ]] && echo MESHTOAD\n")
+    probe.chmod(0o755)
     options.write_text('{"log_level":"debug"}')
     fake = folder / "fake-daemon"
     fake.write_text("""#!/bin/bash
 if [[ $1 == --version ]]; then echo 2.7.26.54e0d8d; exit; fi
 cat /proc/$$/status > /tmp/daemon-status
 echo "CH341 Serial 1234ABCD"
+echo "cb_out: error: LIBUSB_TRANSFER_STALL SECRET" >&2
+echo "cb_in: error: LIBUSB_TRANSFER_STALL SECRET" >&2
 echo "autoconf: Using lora-usb-meshstick-1262.yaml as config file for SECRET"
 echo "channel PSK=SECRET MESSAGE=SECRET" >&2
 echo "autoconf: Unable to use SECRET" >&2
@@ -165,10 +176,13 @@ exec sleep 60
     cid = docker("run", "-d", "--network=none", "--init", "--tmpfs", "/data",
                  "-v", f"{options}:/data/options.json:ro",
                  "-v", f"{fake}:/usr/bin/meshtasticd:ro",
+                 "-v", f"{probe}:/usr/local/bin/tadpole-product:ro",
                  "-e", "USB_SYSFS=/fixture", "-v", f"{folder}/usb:/fixture:ro", IMAGE).stdout.strip()
     try:
         wait_for_log(cid, "USB radio profile unavailable")
         logs = docker("logs", cid).stdout
+        assert "USB radio product: MESHTOAD." in logs
+        assert logs.count("USB transfer stalled") == 1
         assert "Loaded MeshStick 1262" in logs and "USB identity check passed" in logs
         assert "SECRET" not in logs and "1234ABCD" not in logs
         status = docker("exec", cid, "cat", "/tmp/daemon-status").stdout
@@ -406,6 +420,10 @@ def main():
     assert profile["General"]["APIPort"] == 4403
     docker("build", "--provenance=false", "-q", "-t", IMAGE, str(APP), timeout=600)
     print("PASS: manifest and build")
+    compiler = docker("build", "--provenance=false", "-q", "--target", "probe", str(APP), timeout=600).stdout.strip()
+    script = Path(__file__).resolve().with_name("usb-probe.sh")
+    print(docker("run", "--rm", "--network=none", "-v", f"{script}:/check.sh:ro",
+                 "--entrypoint", "bash", compiler, "/check.sh").stdout.strip())
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         usb = folder / "usb"

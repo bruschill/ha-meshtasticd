@@ -23,7 +23,8 @@ import yaml
 
 from smoke import APP, configure_test_radio, connect, verify_settings
 
-PREVIOUS = "196b91b4bf5d1c3e6555c2e0953630ddfc7b4cf9"
+V070 = "196b91b4bf5d1c3e6555c2e0953630ddfc7b4cf9"
+V080 = "11ac81eda28188936790579699298db9e9ab627e"
 SLUG = "local_meshtasticd"
 APP_DIR = "/mnt/data/supervisor/apps/local/meshtasticd"
 DATA = f"/mnt/data/supervisor/apps/data/{SLUG}"
@@ -89,11 +90,11 @@ class Guest:
     def app(self, action, body=None):
         return self.api(f"addons/{SLUG}/{action}", None if action == "info" else body or {})
 
-    def deploy(self, *, previous=False, simulate=False):
+    def deploy(self, *, revision=None, simulate=False):
         # Keep local edits to tracked files. Never send ignored files or
         # untracked backups to the VM. Each version gets a clean build directory.
-        if previous:
-            files = subprocess.check_output(["git", "-C", APP.parent, "archive", PREVIOUS + ":meshtasticd"])
+        if revision:
+            files = subprocess.check_output(["git", "-C", APP.parent, "archive", revision + ":meshtasticd"])
         else:
             tracked = subprocess.check_output(["git", "-C", APP, "ls-files", "-z"])
             stream = io.BytesIO()
@@ -160,7 +161,7 @@ def exercise(g):
     g.app("uninstall")
     print("PASS: fresh candidate install, no USB, protection, options, restart and uninstall")
 
-    g.deploy(previous=True, simulate=True)
+    g.deploy(revision=V070, simulate=True)
     g.app("install")
     assert g.app("info")["version"] == "0.7.0"
     # 0.7.0's inherited HEALTHCHECK NONE keeps Supervisor waiting for a health
@@ -179,6 +180,14 @@ def exercise(g):
     with g.client() as client:
         public = verify_settings(client, node)
     g.app("stop")
+    g.deploy(revision=V080, simulate=True)
+    g.app("update")
+    g.app("start")
+    assert g.app("info")["version"] == "0.8.0"
+    with g.client() as client:
+        assert verify_settings(client, node) == public
+    g.app("stop")
+    print("PASS: 0.7.0 to 0.8.0 preserves identity and settings")
     g.deploy(simulate=True)
     g.app("update")
     g.app("options", {"options": {"log_level": "debug"}})
@@ -195,7 +204,7 @@ def exercise(g):
         assert records[0]["config"] == {"port": 4403}
 
     verify()
-    print("PASS: 0.7.0 upgrade preserves identity, region, owner, channel and key")
+    print("PASS: 0.8.0 upgrade preserves identity, region, owner, channel and key")
     g.run(f"docker exec {CONTAINER} mv /sim/usb/radio /sim/offline")
     wait(lambda: "Waiting for MeshTadpole" in g.logs(), "USB removal")
     g.run(f"docker exec {CONTAINER} mv /sim/offline /sim/usb/radio")

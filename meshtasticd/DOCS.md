@@ -13,6 +13,8 @@ Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Discon
 
 Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the radio family and **Meshtastic TCP gateway listening**. A **Loaded** line identifies a recognized profile. A CH341 bridge alone does not identify a radio. The app can stay running while the radio is absent.
 
+Some factory MeshTadpoles appear as **MESHTOAD** and load the **MeshToad E22** profile. Linux can show a blank USB product name on these devices. From 0.9.0 the app checks the factory label directly if needed. Leave the factory programming intact.
+
 **Updating an existing installation?** Back up the app first. Leave only the original radio connected. Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. See [backup and recovery](#5-backup-and-recovery) before changing radios.
 
 **Already installed a local copy?** Back it up and stop it before starting the repository version. These are separate installations with separate data. The new app starts with fresh settings and keys. Keep the local copy until you verify the replacement. To switch back, stop the new app before starting the local one.
@@ -109,6 +111,7 @@ From 0.8.0 the app prefers the local Supervisor API socket for discovery. Older 
 | Multiple CH341 SPI devices found | Disconnect all other adapters with USB ID `1a86:5512`. The app pauses to avoid selecting the wrong one. |
 | Unsupported CH341 USB product | Disconnect other USB programmers. The app looks for names starting with MeshStick, MeshToad, MeshTadpole or Mesh Tadpole. For another name, verify the product family with the vendor. Keep the serial number private. |
 | USB radio profile unavailable or invalid radio identity | Confirm the hardware revision and factory programming with the vendor. The pinned daemon must also have a matching radio profile. |
+| USB transfer stalled | Check the cable and power, then reconnect the radio. If using a VM, check that the host can forward USB data. Reading the model alone does not prove the radio is reachable. |
 | Different USB radio or missing identity | Reconnect the original stick. Verify the USB product and serial are available. Keep the backup. |
 | Missing or invalid saved preferences | Stop the app and restore the last known-good app backup. Avoid deleting individual files. |
 | Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |

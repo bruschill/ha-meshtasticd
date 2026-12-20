@@ -105,7 +105,7 @@ announce_gateway() {
 # Never print a raw firmware line. Device names, packet contents and keys
 # can appear even in normal startup messages.
 daemon_events() {
-    local line
+    local line stalled=false
     while IFS= read -r line; do
         case "$line" in
             "autoconf: Using lora-"*meshstick-1262.yaml*) info "Loaded MeshStick 1262 profile." ;;
@@ -114,6 +114,11 @@ daemon_events() {
                 echo "USB radio profile unavailable. Check the model and factory programming." ;;
             "autoconf: Could not locate any devices"*|"Could not initialize CH341"*)
                 echo "Cannot open the CH341 bridge. Check USB access and disconnect other adapters." ;;
+            *"LIBUSB_TRANSFER_STALL"*)
+                if [[ "$stalled" == false ]]; then
+                    echo "USB transfer stalled. Check the connection and USB passthrough, then reconnect the radio."
+                    stalled=true
+                fi ;;
             *"Blank MAC Address not allowed"*) echo "Invalid radio identity. Check factory programming." ;;
             *"Can't write prefs!"*) echo "Cannot save radio settings. Check storage space and permissions." ;;
         esac
@@ -145,10 +150,24 @@ check_prefs() {
     fi
 }
 
+read_product() {
+    local bus number device
+    if read -r product 2>/dev/null < "$1/product" && [[ -n "$product" ]]; then
+        return 0
+    fi
+    # Some MeshTadpoles return a nonstandard USB string. Read only the
+    # exact CH341 scanned above, never the first bridge on the bus.
+    read -r bus 2>/dev/null < "$1/busnum" || return 1
+    read -r number 2>/dev/null < "$1/devnum" || return 1
+    [[ "$bus" =~ ^[0-9]{1,3}$ && "$number" =~ ^[0-9]{1,3}$ && "$1:$number" == "$found" ]] || return 1
+    printf -v device '/dev/bus/usb/%03d/%03d' "$((10#$bus))" "$((10#$number))"
+    product=$(tadpole-product "$device")
+}
+
 check_radio() {
     local serial product
     if ! read -r serial 2>/dev/null < "$1/serial" || [[ -z "$serial" ]] ||
-       ! read -r product 2>/dev/null < "$1/product" || [[ -z "$product" ]]; then
+       ! read_product "$1"; then
         echo "Cannot identify this USB radio. Check factory programming and USB access. Startup paused."
         return 1
     fi
