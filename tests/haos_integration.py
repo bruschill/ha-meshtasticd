@@ -11,7 +11,7 @@ import websocket
 from meshtastic.protobuf import channel_pb2, config_pb2, mesh_pb2
 
 # meshtastic/home-assistant#329 includes discovery and serializes reconnects across retries.
-INTEGRATION = "a328ef7acf2ee6344efe42f9d7c0a044691cb80c"
+INTEGRATION = "1713e27edcf9b3a62afcbeccd1a80e9dbd94d1fc"
 
 
 def install(g, wait):

@@ -49,7 +49,7 @@ When the checkout is still at 0.9.2, only the simulated candidate gets the tempo
 
 The test branch pins the proposed [reconnect fix](https://github.com/meshtastic/home-assistant/pull/329). Switch to a merged revision after verifying the fix upstream.
 
-The last stage installs the [integration revision from PR #329](https://github.com/meshtastic/home-assistant/commit/a328ef7acf2ee6344efe42f9d7c0a044691cb80c) and creates a temporary owner in the guest. It confirms the discovery prompt through Core’s API, selects the simulated node, enables the web client and leaves the TCP proxy off. It checks the web page and reads the node, region and test channel through the shared web client API before and after five simulated USB reconnects. The same gateway and entry must return without a duplicate prompt. This does not exercise browser rendering or over-the-air traffic.
+The last stage installs the [integration revision from PR #329](https://github.com/meshtastic/home-assistant/commit/1713e27edcf9b3a62afcbeccd1a80e9dbd94d1fc) and creates a temporary owner in the guest. It confirms the discovery prompt through Core’s API, selects the simulated node, enables the web client and leaves the TCP proxy off. It checks the web page and reads the node, region and test channel through the shared web client API before and after five simulated USB reconnects. The same gateway and entry must return without a duplicate prompt. This does not exercise browser rendering or over-the-air traffic.
 
 For a physical USB test on Apple silicon, see the [Mac test instructions and hardware report](tests/macos/README.md). The optional QEMU patch is confined to the test VM.
 
