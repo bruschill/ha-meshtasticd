@@ -184,6 +184,7 @@ def exercise(g):
     g.app("update")
     g.app("start")
     assert g.app("info")["version"] == "0.8.0"
+    wait(lambda: "Meshtastic TCP gateway listening" in g.logs(), "0.8.0 gateway")
     with g.client() as client:
         assert verify_settings(client, node) == public
     g.app("stop")

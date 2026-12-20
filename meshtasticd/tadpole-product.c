@@ -15,9 +15,14 @@ int main(int argc, char **argv) {
         return 1;
     int fd = open(argv[1], O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     struct usb_device_descriptor device;
-    if (fd < 0 || read(fd, &device, sizeof device) != sizeof device ||
-        le16toh(device.idVendor) != 0x1a86 || le16toh(device.idProduct) != 0x5512 ||
-        !device.iProduct)
+    // Exit 2 lets the launcher retry an I/O failure once during insertion.
+    if (fd < 0)
+        return 2;
+    ssize_t length = read(fd, &device, sizeof device);
+    if (length < 0)
+        return 2;
+    if (length != sizeof device || le16toh(device.idVendor) != 0x1a86 ||
+        le16toh(device.idProduct) != 0x5512 || !device.iProduct)
         return 1;
 
     unsigned char data[255];
@@ -31,6 +36,8 @@ int main(int argc, char **argv) {
         .data = data,
     };
     int size = ioctl(fd, USBDEVFS_CONTROL, &request);
+    if (size < 0)
+        return 2;
     // Compare the terminating NUL as well. Never accept an arbitrary prefix.
     if (size < (int)sizeof "MESHTOAD" || memcmp(data, "MESHTOAD", sizeof "MESHTOAD"))
         return 1;

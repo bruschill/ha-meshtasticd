@@ -1,6 +1,7 @@
 # 0.9.0
 
 - Recognize factory MeshTadpoles that identify as `MESHTOAD` but have no Linux USB product name. The app reads the model from the selected device and still requires a serial number. No firmware or EEPROM update is needed.
+- Retry a failed USB read once and check for a changed or second adapter before starting the daemon.
 - Report stalled USB transfers once per daemon start without printing device identifiers.
 - Test the factory label, malformed or unrecognized replies, and a Home Assistant OS upgrade from 0.7.0 through 0.8.0.
 

@@ -157,7 +157,16 @@ def check_diagnostics(folder):
 
     # Exercise the default Docker capability set with isolated, disposable data.
     probe = folder / "tadpole-product"
-    probe.write_text("#!/bin/bash\n[[ $1 == /dev/bus/usb/001/003 ]] && echo MESHTOAD\n")
+    probe.write_text("""#!/bin/bash
+[[ $1 == /dev/bus/usb/001/003 ]] || exit 1
+if [[ ! -e /tmp/tried ]]; then touch /tmp/tried; exit 2; fi
+if [[ ! -e /tmp/released ]]; then
+    echo "Waiting for second adapter" >&2
+    until [[ -e /fixture/extra/idVendor ]]; do sleep 0.1; done
+    touch /tmp/released
+fi
+echo MESHTOAD
+""")
     probe.chmod(0o755)
     options.write_text('{"log_level":"debug"}')
     fake = folder / "fake-daemon"
@@ -167,7 +176,7 @@ cat /proc/$$/status > /tmp/daemon-status
 echo "CH341 Serial 1234ABCD"
 echo "cb_out: error: LIBUSB_TRANSFER_STALL SECRET" >&2
 echo "cb_in: error: LIBUSB_TRANSFER_STALL SECRET" >&2
-echo "autoconf: Using lora-usb-meshstick-1262.yaml as config file for SECRET"
+echo "autoconf: Using lora-usb-meshtoad-e22.yaml as config file for SECRET"
 echo "channel PSK=SECRET MESSAGE=SECRET" >&2
 echo "autoconf: Unable to use SECRET" >&2
 exec sleep 60
@@ -179,11 +188,17 @@ exec sleep 60
                  "-v", f"{probe}:/usr/local/bin/tadpole-product:ro",
                  "-e", "USB_SYSFS=/fixture", "-v", f"{folder}/usb:/fixture:ro", IMAGE).stdout.strip()
     try:
+        # The first read fails. Add another bridge while the retry is in flight.
+        wait_for_log(cid, "Waiting for second adapter")
+        extra = attach(folder / "usb", "extra")
+        wait_for_log(cid, "Multiple CH341")
+        assert "Starting meshtasticd" not in docker("logs", cid).stdout
+        shutil.rmtree(extra)
         wait_for_log(cid, "USB radio profile unavailable")
         logs = docker("logs", cid).stdout
         assert "USB radio product: MESHTOAD." in logs
         assert logs.count("USB transfer stalled") == 1
-        assert "Loaded MeshStick 1262" in logs and "USB identity check passed" in logs
+        assert "Loaded MeshToad E22" in logs and "USB identity check passed" in logs
         assert "SECRET" not in logs and "1234ABCD" not in logs
         status = docker("exec", cid, "cat", "/tmp/daemon-status").stdout
         fields = dict(line.split(":", 1) for line in status.splitlines() if ":" in line)
@@ -192,7 +207,7 @@ exec sleep 60
         docker("rm", "-fv", cid, check=False)
     shutil.rmtree(radio)
     options.write_text("{}")
-    print("PASS: unsupported USB, warn/debug levels, sanitized stdout and stderr, restricted daemon")
+    print("PASS: unsupported USB, probe retry, adapter change, sanitized logs, restricted daemon")
 
 
 def check_discovery(cid, server, folder, port):

@@ -161,6 +161,13 @@ read_product() {
     read -r number 2>/dev/null < "$1/devnum" || return 1
     [[ "$bus" =~ ^[0-9]{1,3}$ && "$number" =~ ^[0-9]{1,3}$ && "$1:$number" == "$found" ]] || return 1
     printf -v device '/dev/bus/usb/%03d/%03d' "$((10#$bus))" "$((10#$number))"
+    # The device node can lag the USB inventory. Only retry I/O errors.
+    if product=$(tadpole-product "$device"); then
+        return 0
+    elif [[ $? != 2 ]]; then
+        return 1
+    fi
+    sleep 1
     product=$(tadpole-product "$device")
 }
 
@@ -323,6 +330,9 @@ while true; do
             blocked=true
             continue
         fi
+        # The daemon selects its own bridge. Discard a stale USB check.
+        scan_usb
+        [[ "$found" == "$last" ]] || continue
         debug "Saved preference checks passed."
         info "Starting meshtasticd on internal TCP port 4403."
         "${restrict[@]}" stdbuf -oL -eL meshtasticd --config=/etc/meshtasticd/config.yaml --fsdir=/data/node \

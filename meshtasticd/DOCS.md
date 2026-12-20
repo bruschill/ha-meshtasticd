@@ -112,7 +112,8 @@ From 0.8.0 the app prefers the local Supervisor API socket for discovery. Older 
 | Unsupported CH341 USB product | Disconnect other USB programmers. The app looks for names starting with MeshStick, MeshToad, MeshTadpole or Mesh Tadpole. For another name, verify the product family with the vendor. Keep the serial number private. |
 | USB radio profile unavailable or invalid radio identity | Confirm the hardware revision and factory programming with the vendor. The pinned daemon must also have a matching radio profile. |
 | USB transfer stalled | Check the cable and power, then reconnect the radio. If using a VM, check that the host can forward USB data. Reading the model alone does not prove the radio is reachable. |
-| Different USB radio or missing identity | Reconnect the original stick. Verify the USB product and serial are available. Keep the backup. |
+| Cannot identify this USB radio | The app retries a failed USB label read once after one second. If startup pauses, check USB access and reconnect the stick. A missing serial number or unrecognized factory label also pauses startup. |
+| Different USB radio | Reconnect the original stick. Keep the backup. |
 | Missing or invalid saved preferences | Stop the app and restore the last known-good app backup. Avoid deleting individual files. |
 | Repeated watchdog restarts | Check for the missing TCP port or stalled daemon message. Disconnect other SPI adapters, check the profile and restart the app. Keep your backup before reinstalling. |
 | Connection failed | Check the app log first. Use TCP with port `4403` and the host shown in the app's **Info** tab. The [repository ID](https://developers.home-assistant.io/docs/apps/repository/#the-repository-id) varies with the URL. Close other direct clients. The integration's built-in web client shares the connection. |
