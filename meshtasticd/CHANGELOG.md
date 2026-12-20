@@ -1,3 +1,9 @@
+# 0.4.0
+
+- Show the firmware version, recognized USB product, TCP readiness and missing discovery credentials in the app log.
+- Add the MeshTadpole icon and logo, issue forms and a contribution guide.
+- Validate the app configuration and shell scripts before running both simulator builds.
+
 # 0.3.0
 
 - Announce a listening gateway through Supervisor when the daemon starts or restarts. The integration needs [Supervisor discovery support](https://github.com/meshtastic/home-assistant/pull/326) to show the setup card.

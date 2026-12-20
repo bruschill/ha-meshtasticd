@@ -50,6 +50,7 @@ def wait_for_port(cid, expected):
 def attach(usb, name, pid="5512"):
     path = usb / name
     path.mkdir()
+    (path / "product").write_text("MESHSTICK 1262\n")
     (path / "devnum").write_text("3\n")
     (path / "idProduct").write_text(pid + "\n")
     (path / "idVendor").write_text("1a86\n")
@@ -93,6 +94,8 @@ def simulator(folder, hotplug=False, discovery=None):
             assert "valid announcement" not in docker("logs", discovery[1]).stdout
             attach(usb, "radio")
         wait_for_port(cid, True)
+        wait_for_log(cid, "USB radio product: MESHSTICK 1262")
+        wait_for_log(cid, "Meshtastic TCP gateway listening")
         if discovery:
             wait_for_log(cid, "Supervisor discovery failed")
             assert "test redirect" in docker("logs", discovery[1]).stdout

@@ -1,0 +1,27 @@
+name: Report a problem
+description: Report a USB, startup, discovery or recovery problem.
+body:
+  - type: markdown
+    attributes:
+      value: This issue is public. Omit raw logs, identifiers, channel links, tokens, locations and keys.
+  - type: textarea
+    id: versions
+    attributes:
+      label: Setup
+      description: Include the app, Home Assistant OS, Supervisor, Core and Meshtastic integration versions, host model and USB adapters.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Include when you connected the radio and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Include only relevant redacted log lines and whether reconnecting helped.
+    validations:
+      required: true

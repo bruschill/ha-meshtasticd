@@ -8,7 +8,10 @@ unset SUPERVISOR_TOKEN HASSIO_TOKEN
 
 mkdir -p /data/node
 cd /data/node
-echo "MeshTadpole USB monitor for meshtasticd $(meshtasticd --version)"
+echo "MeshTadpole USB monitor. Firmware: meshtasticd $(meshtasticd --version)."
+if [[ -z "$supervisor_token" ]]; then
+    echo "Supervisor discovery unavailable. Manual TCP setup is available."
+fi
 usb_root=${USB_SYSFS:-/sys/bus/usb/devices}
 if [[ ! -d "$usb_root" ]]; then
     echo "USB inventory unavailable. Check the app's USB access." >&2
@@ -53,6 +56,19 @@ announce_gateway() {
     [[ "$status" == 2?? ]]
 }
 
+report_radio() {
+    local product=""
+    if [[ -r "$1/product" ]]; then
+        read -r product < "$1/product" || product=""
+    fi
+    # This bridge is also used by programmers. The daemon selects the actual profile.
+    case "${product^^}" in
+        MESHSTICK*|MESHTOAD*|MESHTADPOLE*)
+            echo "USB radio product: ${product//[^a-zA-Z0-9 ._-]/?}. Check the autoconf line for the selected profile." ;;
+        *) echo "USB radio model unknown. Check the daemon's autoconf output and factory USB programming." ;;
+    esac
+}
+
 pid=""
 stop_node() {
     [[ -n "$pid" ]] || return 0
@@ -78,7 +94,9 @@ while true; do
         case "$found" in
             "") echo "Waiting for MeshTadpole USB. Attach the antenna before plugging it in." ;;
             multiple) echo "Multiple CH341 SPI devices found. Connect just one MeshTadpole." ;;
-            *) echo "CH341 SPI device detected. Checking the MeshTadpole profile." ;;
+            *)
+                echo "CH341 SPI device detected. Checking the MeshTadpole profile."
+                report_radio "${found%:*}" ;;
         esac
     fi
 
@@ -95,8 +113,13 @@ while true; do
         pid=$!
         announce_at=0
         announced=false
+        ready=false
     fi
-    if [[ -n "$pid" && -n "$supervisor_token" && "$announced" == false && $SECONDS -ge $announce_at ]] && gateway_ready; then
+    if [[ -n "$pid" && "$ready" == false ]] && gateway_ready; then
+        ready=true
+        echo "Meshtastic TCP gateway listening on port 4403."
+    fi
+    if [[ -n "$pid" && "$ready" == true && -n "$supervisor_token" && "$announced" == false && $SECONDS -ge $announce_at ]] && gateway_ready; then
         if announce_gateway; then
             announced=true
             echo "Announced Meshtastic gateway to Supervisor."

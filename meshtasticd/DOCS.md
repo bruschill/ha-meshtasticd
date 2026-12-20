@@ -11,7 +11,7 @@ Use 64-bit Home Assistant OS and a single factory-configured MeshTadpole. Discon
 3. Close the dialog. Find **Meshtasticd for MeshTadpole** under **MeshTadpole for Home Assistant** and select **Install**. The Pi downloads the base image and builds the app.
 4. Attach the antenna before plugging in the Tadpole. Leave the host port blank, keep protection mode enabled and start the app. Check **Log** for radio detection.
 
-Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the radio profile and successful daemon startup. The app can stay running while the radio is absent.
+Enable **Start on boot**. If the stick is unplugged, the log shows **Waiting for MeshTadpole USB**. Plug it in and look for **CH341 SPI device detected**, followed by the USB product, the daemon’s `autoconf: Using` profile and **Meshtastic TCP gateway listening**. A CH341 bridge alone does not identify a radio. The app can stay running while the radio is absent.
 
 **Updating an existing installation?** Select **Check for updates** in the app store, then update the existing app and start it. Keep the existing integration entry. Back up your app data before updating.
 
@@ -53,7 +53,7 @@ The USB stick carries radio identification information. Settings and keys live o
 ## 4. Verify on the Pi
 
 - Confirm that Home Assistant shows your local node. Record its node ID and set a recognizable node name.
-- Use a second node to send a test message on a shared private channel. Confirm the message and sender appear in Home Assistant. Send a reply and check it arrives.
+- Use a second node to send a test message on a shared private channel. Confirm the message and sender appear in Home Assistant. Send a reply and check it arrives. Also send an encrypted direct message in each direction. An [upstream report](https://github.com/meshtastic/firmware/issues/12260) describes outgoing direct messages failing on a simulated Linux node with the pinned firmware. Record whether the physical radio reproduces it.
 - Unplug the USB stick, wait for the waiting message, then plug it back in. Restart the app and confirm that the node ID, name, region and channels are unchanged. Verify that the integration reconnects.
 - Include the app in a Home Assistant backup. Protect the backup because the app's persistent `/data/node` directory contains private keys and channel settings. Uninstalling the app can erase these files.
 

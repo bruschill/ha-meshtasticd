@@ -1,0 +1,14 @@
+name: Suggest an improvement
+description: Propose a change to the MeshTadpole app.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem and any workaround. Omit private information.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should the app help?

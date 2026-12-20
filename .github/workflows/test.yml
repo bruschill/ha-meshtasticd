@@ -10,7 +10,22 @@ on:
 
 # Inherit the calling job’s permissions. Only release builds can push.
 jobs:
+  lint:
+    name: Validate Home Assistant app and shell scripts
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck meshtasticd/run.sh artwork/render.sh
+      - uses: frenck/action-addon-linter@479f4f053b96ed00a83ce2c7d8f858e22475aa98 # v2.21
+        with:
+          path: ./meshtasticd
+
   test:
+    needs: lint
     name: Simulate on ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
