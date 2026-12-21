@@ -65,8 +65,8 @@ In Web 2.8.2, select **Save changes** and wait for **Saved**. The radio software
 ## 4. Verify on the Pi
 
 1. Confirm that Home Assistant shows one connected gateway. Record the node ID privately so you can recognize it after a restart.
-2. With both antennas attached, send a short test message on a shared private channel from a second node. Confirm the sender and text in Home Assistant. Reply on the same channel and check the receiving device.
-3. Test encrypted direct messages separately in both directions. Verify the actual text on the receiving device even if the delivery indicator is delayed. See [message troubleshooting](#messages-and-the-web-client).
+2. With both antennas attached, test encrypted direct messages in both directions with a second node. Verify the actual text on each receiving device even if the delivery indicator is delayed. See [message troubleshooting](#messages-and-the-web-client).
+3. Optionally, if both radios already share a private test channel, send a message and reply on that channel. Everyone on the channel can receive the test.
 4. Unplug just the stick, wait for `Waiting for MeshTadpole USB`, then reconnect it. The app checks USB every two seconds. Allow extra time for Home Assistant to reconnect. Verify that the same gateway, node ID, region and channels return without a second setup card.
 
 ### Recovery checks
@@ -84,7 +84,7 @@ A quiet mesh is normal. These checks cannot confirm message delivery. Use a seco
 
 ### Before an update
 
-1. In **Settings → System → Backups**, create a backup that includes **USB Gateway for MeshTadpole**. Keep the backup and its decryption information somewhere safe outside the Pi. Avoid sharing backups or raw logs.
+1. In **Settings → System → Backups**, include **USB Gateway for MeshTadpole** in the backup. Older installations may still show **Meshtasticd for MeshTadpole**. Keep the backup and its decryption information somewhere safe outside the Pi. Avoid sharing backups or raw logs.
 2. Record the installed app version and node ID privately. Save a separate copy of your channel settings securely. A channel link contains keys.
 3. Leave the original radio connected during the first startup on 0.6.0 or later. Older versions did not record a USB fingerprint, so the app cannot tell whether you changed radios before that first successful start.
 
@@ -94,7 +94,7 @@ From 0.6.0, Supervisor stops the app during backups so the files stay consistent
 
 1. Keep the existing integration and the original backup. Make a separate backup of the current state if needed. Disable automatic updates for the app during rollback, then stop the app.
 2. Under **Settings → System → Backups**, select the known-good backup and restore the Tadpole app and its data. Use a backup from before the update to roll back. Check the version on the **Info** tab before starting the app. Restoring data replaces newer settings. If the version is wrong or the restore fails, leave the app stopped, preserve both backups and review the Supervisor log.
-3. Use the original stick. Keep any other copy of this node offline. Start the app, verify the node ID, region and channels, and exchange a message on a private test channel. Restore your previous automatic update preference when ready.
+3. Use the original stick. Keep any other copy of this node offline. Start the app, verify the node ID, region and channels, and check that the same gateway reconnects. Restore your previous automatic update preference when ready.
 
 An app backup covers the radio data. The integration and its bundled web client are installed separately. Restoring the app will not roll back a HACS update or restore a browser’s local message history. Back up Home Assistant separately before changing the integration.
 
