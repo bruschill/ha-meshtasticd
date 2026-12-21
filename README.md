@@ -1,23 +1,30 @@
 # USB Gateway for MeshTadpole
 
-Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This app runs the radio using `meshtasticd`. The separate [Meshtastic® integration](https://github.com/meshtastic/home-assistant) adds devices, sensors, messages and automations to Home Assistant.
+Connect one MeshTadpole USB radio to a Raspberry Pi or x86-64 computer running 64-bit Home Assistant OS. This app runs `meshtasticd`, detects the stick and restarts the radio software when you reconnect it. The separate [Meshtastic® integration](https://github.com/meshtastic/home-assistant) adds devices, sensors, messages and automations to Home Assistant.
 
-Home Assistant builds the app on your device when you install or update it. Allow extra time for downloads and compilation.
+| Component | Version and purpose |
+| --- | --- |
+| [USB Gateway for MeshTadpole](meshtasticd/CHANGELOG.md) | 1.0.0 runs the radio and stores its settings and keys on the host. |
+| [Meshtastic integration](https://github.com/meshtastic/home-assistant/releases/tag/v0.10.0) | Use v0.10.0 or later for automatic discovery. Version 0.10.0 includes Web 2.8.3 and improved reconnect handling. |
+| Home Assistant Core | Integration v0.10.0 [requires Core 2026.12.2 or later](https://github.com/meshtastic/home-assistant/blob/v0.10.0/hacs.json). |
 
-**You need** a 64-bit Home Assistant OS host, administrator access, one factory-configured MeshTadpole and its antenna. You can do the setup in Home Assistant without SSH.
+You need an administrator account, internet access, a factory-configured MeshTadpole and its antenna. Home Assistant downloads dependencies and builds the app on your host during installation and updates. Allow several minutes. You can complete setup without SSH.
 
 ## Install from GitHub
-
-**For automatic discovery**, use [Meshtastic integration v0.10.0](https://github.com/meshtastic/home-assistant/releases/tag/v0.10.0) or later. Version 0.10.0 requires Home Assistant Core 2026.12.2 or later and includes Web 2.8.3 and improved USB reconnect handling. Update the integration separately from the app.
 
 [![Add this repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbruschill%2Fha-meshtasticd)
 
 1. Add the repository with the button above or paste `https://github.com/bruschill/ha-meshtasticd` into **Settings → Apps → Install app → ⋮ → Repositories**. Install **USB Gateway for MeshTadpole**.
 2. Keep protection mode on and the host port blank. Turn on **Start on boot** and start the app. Attach the antenna, then plug in the stick. Check **Log** for `Meshtastic TCP gateway listening`.
-3. Install **Meshtastic** from **Settings → Marketplace** or HACS and restart Home Assistant. Open **Settings → Devices & services**. Confirm the discovered gateway. If no card appears, [check discovery](meshtasticd/DOCS.md#no-discovery-card) or add **Meshtastic → TCP/IP** manually using host `23305127-meshtasticd` and port `4403`.
-4. Select your node, turn on **Enable Web Client** and leave the TCP proxy off. As an administrator, open **Meshtastic → Open** from the sidebar to [set the region and channels](meshtasticd/DOCS.md#3-set-the-region-and-channels-in-home-assistant).
+3. Install **Meshtastic** from **Settings → Marketplace** or HACS. If Marketplace still lists v0.9.0, refresh the Meshtastic repository listing and check the version again. Restart Home Assistant.
+4. Open **Settings → Devices & services** and confirm the discovered gateway. If no card appears, [check discovery](meshtasticd/DOCS.md#no-discovery-card) or add **Meshtastic → TCP/IP** manually using host `23305127-meshtasticd` and port `4403`.
+5. Select your node, turn on **Enable Web Client** and leave the TCP proxy off. As an administrator, open **Meshtastic → Open** from the sidebar to [set the region and channels](meshtasticd/DOCS.md#3-set-the-region-and-channels-in-home-assistant).
 
-**Already installed?** [Back up the app before updating](meshtasticd/DOCS.md#5-backup-and-recovery). Keep your original stick and integration entry. The app stores settings and keys on the host. It restarts the radio software automatically when you reconnect the stick.
+## Upgrade to 1.0.0
+
+[Back up the app and its data](meshtasticd/DOCS.md#5-backup-and-recovery) before updating. Older versions may appear as **Meshtasticd for MeshTadpole**. Keep the original stick and integration entry. Update the app in place, then check that the same gateway shows **Connected** and your region and channels are intact.
+
+Update the integration separately. After an integration update, restart Home Assistant and reopen the web client from the sidebar. An existing gateway reconnects without another discovery card.
 
 [Installation guide](meshtasticd/DOCS.md) · [No discovery card?](meshtasticd/DOCS.md#no-discovery-card) · [Troubleshooting](meshtasticd/DOCS.md#troubleshooting)
 
@@ -27,7 +34,7 @@ Home Assistant builds the app on your device when you install or update it. Allo
 - Raspberry Pi with 64-bit Home Assistant OS (`aarch64`). 64-bit x86 hosts (`amd64`) are also supported.
 - The [upstream Debian image](https://hub.docker.com/r/meshtastic/meshtasticd) is pinned to the multi-architecture digest for version `2.7.26.54e0d8d`. The app copies the daemon and its radio profiles into a separate [Wolfi](https://github.com/wolfi-dev/os) runtime. The image includes the [firmware’s GPLv3 license](https://github.com/meshtastic/firmware/blob/54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb/LICENSE) at `/usr/share/doc/meshtasticd/LICENSE`. The C compiler stays in the build stages.
 - The [Supervisor USB setting](https://developers.home-assistant.io/docs/apps/configuration/) exposes the raw USB bus. The app needs no privileged mode, host networking, general Supervisor API access or access to your Home Assistant configuration.
-- For the default GitHub installation, the TCP endpoint is `23305127-meshtasticd:4403` on the [internal network](https://developers.home-assistant.io/docs/apps/communication/). Other trusted apps on that network can also reach the node. No host port is published by default.
+- For the default GitHub installation, the TCP endpoint is `23305127-meshtasticd:4403` on the [internal network](https://contributors.home-assistant.io/apps/guides/communication/#the-internal-network). Other apps on that network can control the radio without a login. Leave the host port blank. Only one direct client can connect at a time. The web client shares the integration’s connection.
 
 ## Development
 
