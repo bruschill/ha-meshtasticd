@@ -24,14 +24,14 @@ Some factory sticks report **MESHTOAD** and load the **MeshToad E22** profile. T
 
 ## 2. Connect Home Assistant
 
-Install [Meshtastic](https://github.com/meshtastic/home-assistant#installation) from **Settings → Marketplace** or HACS, then restart Home Assistant. Check the integration’s minimum Core version before you install. [Integration v0.9.0](https://github.com/meshtastic/home-assistant/blob/v0.9.0/hacs.json) requires Core 2026.12.2 or later.
+Install [Meshtastic](https://github.com/meshtastic/home-assistant#installation) from **Settings → Marketplace** or HACS, then restart Home Assistant. Choose [v0.10.0](https://github.com/meshtastic/home-assistant/releases/tag/v0.10.0) or later for automatic discovery. Version 0.10.0 [requires Core 2026.12.2 or later](https://github.com/meshtastic/home-assistant/blob/v0.10.0/hacs.json).
 
 Open **Settings → Devices & services** and choose one path.
 
 | What you see | What to do |
 | --- | --- |
 | Your gateway is already configured | Keep that entry. Let it reconnect, then use its options to enable the web client. |
-| A discovered Meshtastic gateway | Confirm the host and port on the card. This requires an integration build with [Supervisor discovery](https://github.com/meshtastic/home-assistant/pull/326). |
+| A discovered Meshtastic gateway | Check the host and port against the table below, then confirm the gateway. |
 | No card, including on integration v0.9.0 | Choose **Add integration → Meshtastic → TCP/IP** and enter the host and port below. |
 
 | Installation | Host | Port |
@@ -60,7 +60,7 @@ Use the web client from [step 2](#finish-setup). Set the region first, then eith
 
 If your integration offers **Mesh Chat → Channel management from the chat**, you can also edit individual channels in the chat's channel details. Leave this optional setting off unless you want chat users to be able to change the radio's channels.
 
-In Web 2.8.2, select **Save changes** and wait for **Saved**. The radio software may restart. Reopen the web client from the sidebar, check the region and preset under **LoRa**, and select the edited slot under **Channels** to confirm its name and role. If a change is missing, check the app log before trying again. Save a [backup](#5-backup-and-recovery). The settings and keys live in the app’s data on the host.
+In Web 2.8.3, select **Save changes** and wait for **Saved**. The radio software may restart. Reopen the web client from the sidebar, check the region and preset under **LoRa**, and select the edited slot under **Channels** to confirm its name and role. If a change is missing, check the app log before trying again. Save a [backup](#5-backup-and-recovery). The settings and keys live in the app’s data on the host.
 
 ## 4. Verify on the Pi
 
@@ -163,7 +163,7 @@ The radio’s TCP interface grants control without a login. Keep the host port b
 | An old web client link fails | Open **Meshtastic → Open** again. The link expires and a Home Assistant restart invalidates it. |
 | The web client stalls after reconnecting | Wait for the gateway to reload its settings, then reopen the client from the sidebar. Close any separate client using port `4403`. |
 | Connected but no messages | With both antennas attached, check the region, modem preset and actual frequency slot on both radios. Compare the channel name and key privately. Test at short range. |
-| The sender still shows a pending acknowledgement | Check the receiving radio before resending. A missing receipt alone cannot tell you whether a message arrived. Pending statuses saved before an update can remain pending. Track [the web client update](https://github.com/meshtastic/home-assistant/pull/328) for the delivery indicator fix. |
+| The sender still shows a pending acknowledgement | Check the receiving radio before resending. A missing receipt alone cannot tell you whether a message arrived. Pending statuses saved before an update can remain pending. Integration v0.10.0 includes the [delivery indicator fix](https://github.com/meshtastic/home-assistant/pull/328). After updating, restart Home Assistant and reopen the web client. |
 | Channel messages work but direct messages fail | Check that each radio knows the other node and its [public key](https://meshtastic.org/docs/overview/encryption/). Test each direction separately. An [upstream firmware report](https://github.com/meshtastic/firmware/issues/12260) covers outgoing direct messages on a simulated Linux node. |
 
 ### Report a problem

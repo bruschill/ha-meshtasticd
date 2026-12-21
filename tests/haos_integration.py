@@ -12,11 +12,9 @@ import requests
 import websocket
 from meshtastic.protobuf import channel_pb2, config_pb2, mesh_pb2
 
-# Manual setup uses the published release. Discovery combines the two proposed fixes.
-RELEASE = "https://github.com/meshtastic/home-assistant/releases/download/v0.9.0/homeassistant-meshtastic.zip"
-RELEASE_SHA256 = "7f084afb7ed839463b1d1550f08a47c6186fd2986149f769ed708003f6157959"
-INTEGRATION = "1713e27edcf9b3a62afcbeccd1a80e9dbd94d1fc"  # #329
-WEB = "e3a5c0971911ce1639bf5a7fb255b066ca0f6a17"  # #328
+RELEASE = "https://github.com/meshtastic/home-assistant/releases/download/v0.10.0/homeassistant-meshtastic.zip"
+RELEASE_SHA256 = "b1fa1a598f4ac318f54456c22c5c95101e2016ba2608164cb2356fb07e384209"
+WEB_BUNDLE = ("index-XGdBNKmu.js", "33a18a66355830acd6e4cddce66495e955f5796041256e28ce646129b1e719d2")
 COMPONENT = "custom_components/meshtastic"
 CONFIG = "/mnt/data/supervisor/homeassistant"
 
@@ -29,18 +27,6 @@ def install_release(g):
     shutil.unpack_archive(archive, root / COMPONENT)
     files = subprocess.check_output(["tar", "-C", root, "-cf", "-", COMPONENT])
     g.run(f"cd {CONFIG} && tar -xf -", files)
-
-
-def install_candidate(g):
-    repo = g.directory / "integration"
-    subprocess.run(["git", "init", "-q", repo], check=True)
-    subprocess.run(["git", "-C", repo, "fetch", "-q", "--depth=1",
-                    "https://github.com/meshtastic/home-assistant.git", INTEGRATION, WEB],
-                   check=True, timeout=120)
-    # Replace both directories completely. Leaving stale hashed assets can hide a missing file.
-    for revision, path in [(INTEGRATION, COMPONENT), (WEB, COMPONENT + "/meshtastic_web")]:
-        files = subprocess.check_output(["git", "-C", repo, "archive", revision, path])
-        g.run(f"cd {CONFIG} && rm -rf {path} && tar -xf -", files)
 
 
 def restart_core(g, wait):
@@ -234,24 +220,19 @@ def test_integration(g, node, container, wait, *, browser=False):
         core.onboard()
         core.enroll_manual(node)
         manual = wait(lambda: core.gateway("user"), "manual TCP gateway")
-        core.check_web(manual[1], node, bundle=(
-            "index-D2h7hMdQ.js", "c56af04f706b3eee96eb6f85e2054a698ef7ef4ce07813c954db7d270694bdae",
-        ))
-        print("PASS: manual TCP setup and web client on the published v0.9.0 integration")
+        core.check_web(manual[1], node, bundle=WEB_BUNDLE)
+        print("PASS: manual TCP setup and web client on the published v0.10.0 integration")
         # Only the disposable guest has this entry. Discovery must create its own.
         deleted = core.session.delete(core.url + "/api/config/config_entries/entry/" + manual[0], timeout=60)
         assert deleted.status_code == 200 and not deleted.json()["require_restart"]
         wait(lambda: not connected(), "manual TCP disconnect")
-        install_candidate(g)
         restarted_port = restart_core(g, wait)
         assert restarted_port == port
         core.enroll(node, wait)
         gateway = wait(core.gateway, "HA gateway")
         assert connected()
-        core.check_web(gateway[1], node, bundle=(
-            "index-BW0eFjtC.js", "2ce4be32934a338ddea7c9767413d68636fe5ca016f76adab9aad24ddd1bce40",
-        ))
-        print("PASS: Supervisor discovery, setup, Web 2.8.2 bundle and radio configuration")
+        core.check_web(gateway[1], node, bundle=WEB_BUNDLE)
+        print("PASS: Supervisor discovery, setup, Web 2.8.3 bundle and radio configuration")
 
         def track_reconnects():
             core.request("/api/services/logger/set_level", json={

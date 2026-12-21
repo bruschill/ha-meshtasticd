@@ -49,14 +49,14 @@ The suite checks that Supervisor recognizes the public repository. It installs t
 
 The guest upgrades from 0.7.0 through 0.8.0, 0.9.0 and 0.9.1 to 0.9.2. It backs up 0.9.2, upgrades to the candidate, rolls back to that backup and upgrades again. The test checks the actual installed version and compares the node, owner, public key, region, channel, channel key and telemetry interval. It also checks damaged settings, cold restore and a guest reboot.
 
-The last stage creates a temporary owner and tests two integration installations in the guest.
+The last stage verifies the [v0.10.0 integration archive](https://github.com/meshtastic/home-assistant/releases/tag/v0.10.0) by SHA-256 and installs it directly in the guest. A temporary owner tests both setup paths on that release.
 
-1. **Published integration.** Verify the [v0.9.0 release archive](https://github.com/meshtastic/home-assistant/releases/tag/v0.9.0) by SHA-256. Install it directly, add the gateway via manual TCP/IP, check the Web 2.7.2 script and read the settings. Remove only this temporary entry and wait for the connection to close.
-2. **Proposed changes.** Install [the reconnect fix from #329](https://github.com/meshtastic/home-assistant/commit/1713e27edcf9b3a62afcbeccd1a80e9dbd94d1fc) with [the web client from #328](https://github.com/meshtastic/home-assistant/commit/e3a5c0971911ce1639bf5a7fb255b066ca0f6a17). Confirm the Supervisor discovery card, select the simulated radio, enable the web client and leave the TCP proxy off. Verify the Web 2.8.2 script and read the node, region and test channel. Repeat the read after four short USB disconnects, a 20-second disconnect and separate app, Core and Supervisor restarts. Each recovery must return the original gateway and entry with no duplicate prompt.
+1. **Manual TCP/IP.** Add the simulated gateway, check the Web 2.8.3 script and read the settings. Remove this temporary entry, wait for the connection to close and restart Core.
+2. **Automatic discovery.** Confirm the single Supervisor discovery card, select the simulated radio, enable the web client and leave the TCP proxy off. Verify the same script and read the node, region and test channel. Repeat the read after four short USB disconnects, a 20-second disconnect and separate app, Core and Supervisor restarts. Each recovery must return the original gateway and entry with no duplicate prompt.
 
 ### Run the browser checks
 
-GitHub Actions also exercises the bundled Web 2.8.2 client in headless Chromium. For the same run locally, use the following commands instead of the basic VM command. On Linux, add `--with-deps` to the browser install if browser libraries are missing.
+GitHub Actions also exercises the bundled Web 2.8.3 client in headless Chromium. For the same run locally, use the following commands instead of the basic VM command. On Linux, add `--with-deps` to the browser install if browser libraries are missing.
 
 ```sh
 uvx --from playwright==1.61.0 playwright install --only-shell chromium
@@ -65,13 +65,13 @@ uv run --with playwright==1.61.0 tests/haos.py --browser
 
 The test creates a temporary standard user in the disposable guest and checks that the integration refuses to issue a web client grant. An administrator then opens the web client with a fresh grant. Chromium is limited to the guest origin. After confirming the simulated profile, the test changes the region and the secondary channel name, saves, reloads, simulates USB removal and opens a new session. An independent read checks the region, name and original test key. Never run these edits on real hardware.
 
-The basic run still checks both delivered scripts and the shared web API. Neither run verifies over-the-air delivery, acknowledgements or a Marketplace or HACS installation.
+The basic run still checks the delivered script on both setup paths and the shared web API. Neither run verifies over-the-air delivery, acknowledgements or a Marketplace or HACS installation.
 
 For a physical USB test on Apple silicon, see the [Mac test instructions and hardware report](tests/macos/README.md). The optional QEMU patch is confined to the test VM.
 
 ### Check discovery with a different integration version
 
-In `tests/haos_integration.py`, change the release URL and digest together. Review the release archive layout before extraction. Update the expected script filenames and SHA-256 digests from the corresponding artifacts. Replace the two test commits with one verified upstream revision once both fixes are included. When using one revision, remove the separate web overlay. Check that the integration still logs `Reconnect finished` from the same logger after configuration and that the setup steps still match. Run `uv run tests/haos.py` and record the versions with the results.
+In `tests/haos_integration.py`, change the release URL and digest together. Review the release archive layout before extraction. Set `WEB_BUNDLE` to the entry script filename and SHA-256 digest from that release. Check that the integration still logs `Reconnect finished` from the same logger after configuration and that the setup steps still match. Run `uv run tests/haos.py` and record the versions with the results.
 
 For an interactive test, use [the connection guide](meshtasticd/DOCS.md#2-connect-home-assistant). Start with the stick disconnected and the integration installed. Attach the antenna, connect the stick and check for one discovery card. Disconnect and reconnect while choosing nodes. Finish the original setup flow and confirm another reconnect restores that same gateway. Keep the host port closed throughout.
 

@@ -318,5 +318,5 @@ def main(*, browser=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--browser", action="store_true", help="also exercise the Web 2.8.2 UI in Chromium")
+    parser.add_argument("--browser", action="store_true", help="also exercise the Web 2.8.3 UI in Chromium")
     main(browser=parser.parse_args().browser)

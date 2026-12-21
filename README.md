@@ -8,13 +8,13 @@ Home Assistant builds the app on your device when you install or update it. Allo
 
 ## Install from GitHub
 
-**Check your integration version.** Integration v0.9.0 uses manual TCP/IP setup. The [discovery](https://github.com/meshtastic/home-assistant/pull/326), [web client](https://github.com/meshtastic/home-assistant/pull/328) and [reconnect](https://github.com/meshtastic/home-assistant/pull/329) changes are tested together in a development integration. Updating the Tadpole app alone does not install those changes.
+**For automatic discovery**, use [Meshtastic integration v0.10.0](https://github.com/meshtastic/home-assistant/releases/tag/v0.10.0) or later. Version 0.10.0 requires Home Assistant Core 2026.12.2 or later and includes Web 2.8.3 and improved USB reconnect handling. Update the integration separately from the app.
 
 [![Add this repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbruschill%2Fha-meshtasticd)
 
 1. Add the repository with the button above or paste `https://github.com/bruschill/ha-meshtasticd` into **Settings → Apps → Install app → ⋮ → Repositories**. Install **USB Gateway for MeshTadpole**.
 2. Keep protection mode on and the host port blank. Turn on **Start on boot** and start the app. Attach the antenna, then plug in the stick. Check **Log** for `Meshtastic TCP gateway listening`.
-3. Install **Meshtastic** from **Settings → Marketplace** or HACS and restart Home Assistant. Open **Settings → Devices & services**. Confirm the discovered gateway if offered. For integration v0.9.0, add **Meshtastic → TCP/IP** manually using host `23305127-meshtasticd` and port `4403`.
+3. Install **Meshtastic** from **Settings → Marketplace** or HACS and restart Home Assistant. Open **Settings → Devices & services**. Confirm the discovered gateway. If no card appears, [check discovery](meshtasticd/DOCS.md#no-discovery-card) or add **Meshtastic → TCP/IP** manually using host `23305127-meshtasticd` and port `4403`.
 4. Select your node, turn on **Enable Web Client** and leave the TCP proxy off. As an administrator, open **Meshtastic → Open** from the sidebar to [set the region and channels](meshtasticd/DOCS.md#3-set-the-region-and-channels-in-home-assistant).
 
 **Already installed?** [Back up the app before updating](meshtasticd/DOCS.md#5-backup-and-recovery). Keep your original stick and integration entry. The app stores settings and keys on the host. It restarts the radio software automatically when you reconnect the stick.
@@ -31,7 +31,7 @@ Home Assistant builds the app on your device when you install or update it. Allo
 
 ## Development
 
-[Contributing](CONTRIBUTING.md) covers local checks, the optional 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/test.yml) tests ARM64 and AMD64 images. The VM tests manual TCP setup on the published integration, then discovery and five simulated USB reconnects on a development build. It checks upgrades, rollback, backup restore, service restarts and reboot. Chromium verifies that an administrator can change the region and secondary channel and read them after a reload and USB reconnect. The integration must deny a standard user access to the radio web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
+[Contributing](CONTRIBUTING.md) covers local checks, the optional 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/test.yml) tests ARM64 and AMD64 images. The VM tests manual TCP setup, discovery and five simulated USB reconnects on the published v0.10.0 integration. It checks upgrades, rollback, backup restore, service restarts and reboot. Chromium verifies that an administrator can change the region and secondary channel and read them after a reload and USB reconnect. The integration must deny a standard user access to the radio web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
 
 Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change.
 

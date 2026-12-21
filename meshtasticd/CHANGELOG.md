@@ -1,3 +1,10 @@
+# 1.0.0
+
+- Install **USB Gateway for MeshTadpole** on 64-bit Home Assistant OS (ARM64 or AMD64). Home Assistant builds the app on your host. Allow several minutes for installation and updates.
+- Install [Meshtastic v0.10.0](https://github.com/meshtastic/home-assistant/releases/tag/v0.10.0) separately for automatic discovery and Web 2.8.3. This integration requires Core 2026.12.2 or later. Restart Home Assistant and confirm the discovered gateway. [Manual TCP/IP setup](DOCS.md#2-connect-home-assistant) remains available.
+- [Back up the app and its data](DOCS.md#5-backup-and-recovery) before upgrading. Keep the original stick and gateway entry. Check your node, region and channels after reconnecting. To roll back, stop the app and restore the previous app and its data together.
+- The radio software and permissions are unchanged from 0.9.2. Keep protection enabled and the host port blank. Only one direct TCP client can connect at a time.
+
 # 1.0.0-rc.4
 
 - Look for **USB Gateway for MeshTadpole** in Home Assistant. Back up the app and update it in place. Keep your existing radio, integration entry and network settings.
