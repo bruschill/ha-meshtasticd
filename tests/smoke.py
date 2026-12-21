@@ -485,7 +485,7 @@ def check_storage(folder):
     print("PASS: cold data restore and rollback to 0.5.1")
 
 
-def check_test_guards():
+def check_test_guards(version):
     # Both entry points load smoke before building images or booting a VM.
     for module in ("smoke", "haos"):
         result = subprocess.run([sys.executable, "-B", "-O", "-c", f"import {module}"],
@@ -494,6 +494,14 @@ def check_test_guards():
 
     # Exercise the same local build and scan on branches and tags.
     workflow = yaml.safe_load((APP.parent / ".github/workflows/test.yml").read_text())
+    # PyYAML reads the unquoted workflow key "on" as True.
+    triggers = workflow.get("on", workflow.get(True))
+    assert "v*" in triggers["push"]["tags"], "Version tags must run the release checks"
+    heading = (APP / "CHANGELOG.md").read_text().splitlines()[0]
+    assert heading == f"# {version}", "Changelog and app version disagree"
+    ref = os.environ.get("GITHUB_REF", "")
+    if ref.startswith("refs/tags/"):
+        assert ref == f"refs/tags/v{version}", "Release tag and app version disagree"
     assert workflow["permissions"] == {"contents": "read"}
     jobs = workflow["jobs"]
     assert "if" not in jobs["haos"] and "if" not in jobs["test"]
@@ -505,8 +513,8 @@ def check_test_guards():
 
 
 def main():
-    check_test_guards()
     manifest = yaml.safe_load((APP / "config.yaml").read_text())
+    check_test_guards(manifest["version"])
     assert manifest["options"]["log_level"] == "info"
     assert manifest["schema"]["log_level"] == "list(warn|info|debug)"
     assert manifest.get("apparmor", True)

@@ -26,7 +26,7 @@ Some factory sticks report **MESHTOAD** and load the **MeshToad E22** profile. T
 
 Install [Meshtastic](https://github.com/meshtastic/home-assistant#installation) from **Settings → Marketplace** or HACS, then restart Home Assistant. Choose [v0.10.0](https://github.com/meshtastic/home-assistant/releases/tag/v0.10.0) or later for automatic discovery. Version 0.10.0 [requires Core 2026.12.2 or later](https://github.com/meshtastic/home-assistant/blob/v0.10.0/hacs.json).
 
-Open **Settings → Devices & services** and choose one path.
+If Marketplace still lists v0.9.0, refresh the Meshtastic repository listing and check the version again. After restarting Home Assistant, open **Settings → Devices & services** and choose one path.
 
 | What you see | What to do |
 | --- | --- |
@@ -39,7 +39,7 @@ Open **Settings → Devices & services** and choose one path.
 | GitHub repository from step 1 | `23305127-meshtasticd` | `4403` |
 | Local apps folder | `local-meshtasticd` | `4403` |
 
-For another repository URL, copy the hostname from the app’s **Info** tab. Port `4403` is internal. Leave the app’s host port blank. The radio accepts one direct connection, so close any other direct client before setup.
+For another repository URL, copy the hostname from the app’s **Info** tab. Leave the host port blank to keep port `4403` on the internal network. Other apps on that network can control the radio without a login. The radio accepts one direct connection, so close any other direct client before setup.
 
 ### Finish setup
 
