@@ -1,6 +1,6 @@
 # Set up your MeshTadpole
 
-The **Meshtasticd for MeshTadpole** app runs the USB radio. The **Meshtastic** integration connects Home Assistant to that radio. Install both on the same Home Assistant OS host. You can complete setup in the browser.
+The **USB Gateway for MeshTadpole** app runs the USB radio. The **Meshtastic®** integration connects Home Assistant to that radio. Install both on the same Home Assistant OS host. You can complete setup in the browser.
 
 You’ll need an administrator account, 64-bit Home Assistant OS on a Raspberry Pi or an x86-64 computer, and one factory-configured MeshTadpole with its antenna. Disconnect other CH341 SPI adapters. Keep the antenna attached whenever the radio has power.
 
@@ -14,11 +14,11 @@ You’ll need an administrator account, 64-bit Home Assistant OS on a Raspberry 
 
 1. Open **Settings → Apps → Install app → ⋮ → Repositories**.
 2. Paste `https://github.com/bruschill/ha-meshtasticd` and select **Add**. Use the exact URL so the internal hostname matches the one below.
-3. Close the dialog. Under **MeshTadpole for Home Assistant**, open **Meshtasticd for MeshTadpole** and select **Install**. Allow extra time for the first installation when Home Assistant builds the app from source.
+3. Close the dialog. Under **MeshTadpole for Home Assistant**, open **USB Gateway for MeshTadpole** and select **Install**. Allow extra time for Home Assistant to build the app on your device.
 4. Leave the network host port blank and protection mode on. Enable **Start on boot** and select **Start**. Open **Log**. With the stick disconnected, expect `Waiting for MeshTadpole USB`.
 5. Attach the antenna, then plug the stick into the host. Look for `CH341 SPI device detected`, a radio product and finally `Meshtastic TCP gateway listening on port 4403`. The last message means you can connect the integration.
 
-The first install builds the app on the host. If installation fails before you see a log, check free disk space and the Supervisor log for build or download errors. Confirm that the host runs 64-bit Home Assistant OS and that it can reach the package registries. Leave the app’s port blank during troubleshooting.
+Installation and updates require internet access to download dependencies. If installation fails before you see a log, check free disk space and the Supervisor log for build or download errors. Confirm that the host runs 64-bit Home Assistant OS and that it can reach the package registries. Leave the app’s port blank during troubleshooting.
 
 Some factory sticks report **MESHTOAD** and load the **MeshToad E22** profile. This is expected. Leave the factory programming intact. If the gateway never starts, see [Troubleshooting](#troubleshooting).
 
@@ -84,7 +84,7 @@ A quiet mesh is normal. These checks cannot confirm message delivery. Use a seco
 
 ### Before an update
 
-1. In **Settings → System → Backups**, create a backup that includes **Meshtasticd for MeshTadpole**. Keep the backup and its decryption information somewhere safe outside the Pi. Avoid sharing backups or raw logs.
+1. In **Settings → System → Backups**, create a backup that includes **USB Gateway for MeshTadpole**. Keep the backup and its decryption information somewhere safe outside the Pi. Avoid sharing backups or raw logs.
 2. Record the installed app version and node ID privately. Save a separate copy of your channel settings securely. A channel link contains keys.
 3. Leave the original radio connected during the first startup on 0.6.0 or later. Older versions did not record a USB fingerprint, so the app cannot tell whether you changed radios before that first successful start.
 
@@ -169,3 +169,9 @@ The radio’s TCP interface grants control without a login. Keep the host port b
 ### Report a problem
 
 [Open a public issue](https://github.com/bruschill/ha-meshtasticd/issues/new?template=bug.yml) with the host model, app, OS, Supervisor, Core and integration versions. Describe the last successful step, what happened next and whether reconnecting helped. Include only relevant, redacted log lines. Omit names, node IDs, USB serials, locations, message text, keys, tokens, channel links, web client URLs and backups.
+
+### Attribution
+
+This is an independent community project. Meshtastic LLC and the Open Home Foundation do not sponsor or endorse it.
+
+[Meshtastic®](https://meshtastic.org/) is a registered trademark of Meshtastic LLC. The [upstream projects](https://github.com/meshtastic) use several licenses. The software comes without warranty. Use it at your own risk.

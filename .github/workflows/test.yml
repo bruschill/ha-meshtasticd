@@ -1,20 +1,21 @@
 name: Test Tadpole
 
 on:
-  workflow_call:
-    inputs:
-      image:
-        description: Registry path for an approved release build
-        type: string
-        default: ""
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 4'
+  pull_request:
+  push:
+    branches: [main, "test/**"]
+    tags: ["v*"]
 
-# Inherit the calling job’s permissions. Only release builds can push.
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Validate Home Assistant app and shell scripts
     runs-on: ubuntu-24.04
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,12 +67,28 @@ jobs:
           config: .github/grype.yaml
           severity-cutoff: high
           fail-build: true
-      - name: Stage the tested image for the manifest
-        if: inputs.image != ''
-        env:
-          TOKEN: ${{ github.token }}
-          IMAGE: ${{ inputs.image }}
+
+  haos:
+    name: Home Assistant OS lifecycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # Install the original 0.7.0 release before updating.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+      - name: Install virtual machine tools
         run: |
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag ha-meshtasticd:test "$IMAGE:build-$GITHUB_RUN_ID-${{ matrix.arch }}"
-          docker push "$IMAGE:build-$GITHUB_RUN_ID-${{ matrix.arch }}"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf mtools acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Install the browser for the isolated web client test
+        run: uvx --from playwright==1.61.0 playwright install --with-deps --only-shell chromium
+      - name: Test app lifecycle, discovery, web client settings and USB recovery
+        run: uv run --with playwright==1.61.0 tests/haos.py --browser

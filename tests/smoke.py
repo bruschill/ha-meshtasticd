@@ -492,18 +492,16 @@ def check_test_guards():
                                 cwd=APP.parent / "tests", capture_output=True, timeout=15, check=False)
         assert result.returncode and b"without Python optimization" in result.stderr
 
-    # Check the release path without creating a tag or uploading an image.
-    workflows = APP.parent / ".github/workflows"
-    jobs = yaml.safe_load((workflows / "images.yml").read_text())["jobs"]
-    assert "if" not in jobs["haos"] and "if" not in jobs["build"]
-    assert {"release", "haos"} <= set(jobs["build"]["needs"])
-    assert "build" in jobs["publish"]["needs"]
-    steps = yaml.safe_load((workflows / "test.yml").read_text())["jobs"]["test"]["steps"]
+    # Exercise the same local build and scan on branches and tags.
+    workflow = yaml.safe_load((APP.parent / ".github/workflows/test.yml").read_text())
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    assert "if" not in jobs["haos"] and "if" not in jobs["test"]
+    steps = jobs["test"]["steps"]
     scan = next(step for step in steps if step.get("uses", "").startswith("anchore/scan-action@"))
     assert "if" not in scan and not scan.get("continue-on-error")
     assert scan["with"]["fail-build"] is True and scan["with"]["severity-cutoff"] == "high"
-    assert steps.index(scan) < next(i for i, step in enumerate(steps) if "docker push" in step.get("run", ""))
-    print("PASS: optimized Python rejected, HAOS required and image scan enforced before upload")
+    print("PASS: optimized Python rejected, HAOS and image scans required")
 
 
 def main():
@@ -517,14 +515,20 @@ def main():
     assert manifest["usb"] and manifest["ports"] == {"4403/tcp": None}
     assert not any(manifest.get(k) for k in ("host_network", "full_access", "privileged", "hassio_api",
                                               "homeassistant_api", "docker_api", "map", "devices", "uart"))
-    assert "image" not in manifest or not manifest["version"].startswith("0.")
+    assert "image" not in manifest
+    for guide in (APP.parent / "README.md", APP / "DOCS.md"):
+        assert manifest["name"] in guide.read_text()
     assert manifest["slug"] == "meshtasticd" and set(manifest["arch"]) == {"aarch64", "amd64"}
     profile = yaml.safe_load((APP / "meshtasticd.yaml").read_text())
     assert profile["Lora"]["Module"] == "auto"
     assert profile["General"]["APIPort"] == 4403
     docker("build", "--provenance=false", "-q", "-t", IMAGE, str(APP), timeout=600)
     print("PASS: manifest and build")
-    # Check the shipped image, including the libraries the daemon loads indirectly.
+    assert (APP / "LICENSE").read_bytes() == (APP.parent / "LICENSE").read_bytes()
+    for name in ("LICENSE", "NOTICE.md"):
+        installed = docker("run", "--rm", "--network=none", IMAGE, "cat", "/usr/share/doc/ha-meshtasticd/" + name)
+        assert installed.stdout and installed.stdout == (APP / name).read_text()
+    # Check the local build, including libraries that the daemon loads indirectly.
     runtime = docker("run", "--rm", "--network=none", IMAGE, "bash", "-ec", """
         apk info -e libcurl-minimal
         curl --version | grep -w UnixSockets
@@ -532,6 +536,7 @@ def main():
         grep -F 'libcurl.so.4 => /usr/lib/libcurl.so.4 ' <<< "$libs"
         if grep -Eq 'not found|libcurl-gnutls|libkrb5|libsqlite3|libxml2' <<< "$libs"; then exit 1; fi
         grep -q 'GNU GENERAL PUBLIC LICENSE' /usr/share/doc/meshtasticd/LICENSE
+        grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' /usr/share/common-licenses/LGPL-3
         for pkg in libgpiod3 libi2c0 protobuf-compiler libprotobuf32t64 libprotoc32t64; do
             test -s /var/lib/dpkg/status.d/$pkg
             test -s /usr/share/doc/$pkg/copyright

@@ -53,18 +53,19 @@ RUN apk upgrade --no-cache && apk add --no-cache \
     gnutls jansson libcrypto3 libmicrohttpd libsdl2 libstdc++ libusb libuv yaml-cpp zlib
 
 LABEL org.opencontainers.image.source="https://github.com/bruschill/ha-meshtasticd" \
-      org.opencontainers.image.description="Meshtasticd for MeshTadpole on Home Assistant OS"
+      org.opencontainers.image.description="USB Gateway for MeshTadpole on Home Assistant OS"
 
 COPY --from=sources /radio/ /
 COPY --from=libraries /radio/ /
 COPY --from=base /usr/bin/meshtasticd /usr/bin/
-# Debian copyright notices refer to the full texts at these paths.
-COPY --from=base /usr/share/common-licenses/Apache-2.0 /usr/share/common-licenses/CC0-1.0 /usr/share/common-licenses/GPL-2 /usr/share/common-licenses/GPL-3 /usr/share/common-licenses/LGPL-2.1 /usr/share/common-licenses/
+# Keep the common license texts for Debian packages and the LGPLv3 runtime libraries.
+COPY --from=base /usr/share/common-licenses/Apache-2.0 /usr/share/common-licenses/CC0-1.0 /usr/share/common-licenses/GPL-2 /usr/share/common-licenses/GPL-3 /usr/share/common-licenses/LGPL-2.1 /usr/share/common-licenses/LGPL-3 /usr/share/common-licenses/
 RUN mkdir -p /usr/share/doc/meshtasticd && ln -s ../../common-licenses/GPL-3 /usr/share/doc/meshtasticd/LICENSE
 COPY --from=base /etc/meshtasticd/ /etc/meshtasticd/
 COPY meshtasticd.yaml /etc/meshtasticd/config.yaml
 COPY --from=probe /tadpole-product /usr/local/bin/
 COPY run.sh /usr/local/bin/start-meshtasticd
+COPY LICENSE NOTICE.md /usr/share/doc/ha-meshtasticd/
 # Exercise the decoder on the installation CPU before Supervisor replaces the app.
 RUN command -v setpriv && command -v stdbuf && \
     printf '\022\002\010\001\100\030' | protoc --decode_raw >/dev/null && \

@@ -1,3 +1,9 @@
+# 1.0.0-rc.4
+
+- Look for **USB Gateway for MeshTadpole** in Home Assistant. Back up the app and update it in place. Keep your existing radio, integration entry and network settings.
+- Home Assistant continues to build the app on your 64-bit host. Automated tests build and scan the app without publishing images.
+- Include the MIT license for the original app code, third-party notices and the LGPLv3 text. Radio behavior and permissions are unchanged. To roll back, stop the app and restore the previous app and its data together.
+
 # 1.0.0-rc.2
 
 - Bundle the five license texts referenced by the Debian copyright files and check that those references resolve in both images.

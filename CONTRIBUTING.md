@@ -45,7 +45,7 @@ The VM uses QEMU user networking with outbound access. SSH and the temporary rad
 
 The VM receives only Git-tracked app files with your local edits. Stage new app files with Git before testing them. Each version gets a clean build directory.
 
-The suite checks that Supervisor recognizes the public repository. It installs the unmodified local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. Only the simulated install removes any registry image from the guest manifest, so Supervisor builds the modified Dockerfile with a simulated USB device and radio.
+The suite checks that Supervisor recognizes the public repository. It installs the unmodified local candidate first, verifies protection mode, the closed host port, startup without USB and log settings, then uninstalls it. The simulator then uses a modified Dockerfile with a simulated USB device and radio. The suite checks the app name on a fresh install and after upgrading.
 
 The guest upgrades from 0.7.0 through 0.8.0, 0.9.0 and 0.9.1 to 0.9.2. It backs up 0.9.2, upgrades to the candidate, rolls back to that backup and upgrades again. The test checks the actual installed version and compares the node, owner, public key, region, channel, channel key and telemetry interval. It also checks damaged settings, cold restore and a guest reboot.
 
@@ -80,4 +80,4 @@ For an interactive test, use [the connection guide](meshtasticd/DOCS.md#2-connec
 - Keep the host port closed by default. Avoid new privileges or a second TCP client.
 - Include a regression test for a bug fix and update user instructions when behavior changes.
 - Review the upstream release notes, USB profiles and image digest together for daemon updates. A passing build alone cannot establish radio compatibility.
-- Leave version changes and image publication to the maintainer. See the [1.0 release checklist](RELEASE.md).
+- Leave version changes to the maintainer. See the [1.0 release checklist](RELEASE.md).

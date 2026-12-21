@@ -59,15 +59,19 @@ def check_browser(g, core, node, gateway, reconnect):
         errors = []
         page.on("pageerror", lambda _: errors.append(True))
 
-        def open_client(channel):
+        def open_client():
             grant = core.rpc("meshtastic/web_client/open", entity_id=entity)["url"]
             assert grant.startswith("/meshtastic/web/index.html?")
             page.goto(core.url + grant)
-            page.get_by_text(channel, exact=True).first.wait_for()
+
+        def wait_for_channel(channel):
+            # The client connects asynchronously and may redirect during startup.
+            page.get_by_text(channel, exact=True).first.wait_for(timeout=120000)
 
         stage = "open the administrator web client"
         try:
-            open_client("Test")
+            open_client()
+            wait_for_channel("Test")
             stage = "verify the original settings"
             check_settings(page, "US", "Test")
             stage = "edit and save a simulated channel and region"
@@ -77,8 +81,12 @@ def check_browser(g, core, node, gateway, reconnect):
             page.get_by_role("option", name="EU_868", exact=True).click()
             page.get_by_role("button", name="Save changes", exact=True).click()
             page.get_by_text("Saved", exact=True).first.wait_for(timeout=120000)
-            stage = "verify saved settings after reload"
+            stage = "load the saved channel after reload"
+            # Reload the same grant at the landing page, as on the initial visit.
+            page.evaluate("history.replaceState(history.state, '', location.pathname + location.search)")
             page.reload()
+            wait_for_channel("LabRC")
+            stage = "verify saved settings after reload"
             check_settings(page, "EU_868", "LabRC")
             print("PASS: administrator saved region and secondary channel in Chromium and reloaded")
             page.close()
@@ -86,7 +94,8 @@ def check_browser(g, core, node, gateway, reconnect):
             stage = "verify saved settings after USB reconnect"
             page = context.new_page()
             page.on("pageerror", lambda _: errors.append(True))
-            open_client("LabRC")
+            open_client()
+            wait_for_channel("LabRC")
             check_settings(page, "EU_868", "LabRC")
             assert not errors
         except (Error, AssertionError):

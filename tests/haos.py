@@ -110,10 +110,6 @@ class Guest:
             files = stream.getvalue()
         self.run(f"rm -rf {APP_DIR} && mkdir -p {APP_DIR} && cd {APP_DIR} && tar -xf -", files)
         if simulate:
-            # The simulator needs our modified Dockerfile even if a release pulls an image.
-            manifest = yaml.safe_load(self.run(f"cat {APP_DIR}/config.yaml"))
-            if manifest.pop("image", None):
-                self.run(f"cat > {APP_DIR}/config.yaml", yaml.safe_dump(manifest).encode())
             profile = yaml.safe_load(self.run(f"cat {APP_DIR}/meshtasticd.yaml"))
             profile["Lora"]["Module"] = "sim"
             profile["General"]["MACAddress"] = "02:12:34:56:78:9A"
@@ -157,12 +153,15 @@ RUN mkdir -p /sim/usb/radio && cd /sim/usb/radio && echo 1a86 > idVendor && echo
 
 
 def exercise(g, *, browser=False):
-    version = yaml.safe_load((APP / "config.yaml").read_text())["version"]
+    manifest = yaml.safe_load((APP / "config.yaml").read_text())
+    assert "image" not in manifest
+    version = manifest["version"]
     g.deploy()
     g.app("install")
     g.app("start")
     info = g.app("info")
     assert info["version"] == version and info["state"] == "started"
+    assert info["name"] == manifest["name"]
     assert info["protected"] and info["apparmor"] == "default"
     assert info["network"] == {"4403/tcp": None}
     assert "Waiting for MeshTadpole" in g.logs() and not g.discovery()
@@ -170,7 +169,7 @@ def exercise(g, *, browser=False):
     g.app("restart")
     assert "Using the Supervisor API socket" in g.logs()
     g.app("uninstall")
-    print("PASS: fresh candidate install, no USB, protection, options, restart and uninstall")
+    print("PASS: fresh candidate install, display name, no USB, protection, options, restart and uninstall")
 
     g.deploy(revision=V070, simulate=True)
     g.app("install")
@@ -208,7 +207,8 @@ def exercise(g, *, browser=False):
         g.app("update")
         g.app("options", {"options": {"log_level": "debug"}})
         g.app("start")
-        assert g.app("info")["version"] == version
+        info = g.app("info")
+        assert info["version"] == version and info["name"] == manifest["name"]
         verify()
 
     def verify():
@@ -221,7 +221,7 @@ def exercise(g, *, browser=False):
         assert records[0]["config"] == {"port": 4403}
 
     upgrade()
-    print("PASS: upgrade from 0.9.2 preserves identity, region, owner, channel, key and telemetry")
+    print("PASS: upgrade from 0.9.2 shows the new name and preserves identity, region, owner, channel, key and telemetry")
     g.app("stop")
     g.api(f"backups/{previous}/restore/partial", {"addons": [SLUG]})
     assert g.app("info")["version"] == "0.9.2"

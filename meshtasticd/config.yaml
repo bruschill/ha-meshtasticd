@@ -1,8 +1,8 @@
-name: Meshtasticd for MeshTadpole
+name: USB Gateway for MeshTadpole
 slug: meshtasticd
 url: https://github.com/bruschill/ha-meshtasticd
-version: "1.0.0-rc.2"
-description: Run a Meshtastic node on a USB MeshTadpole and connect over TCP.
+version: "1.0.0-rc.4"
+description: Connect a MeshTadpole USB radio to Home Assistant using meshtasticd over TCP.
 arch:
   - aarch64
   - amd64

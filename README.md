@@ -1,6 +1,8 @@
-# MeshTadpole for Home Assistant OS
+# USB Gateway for MeshTadpole
 
-Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This app runs the radio using `meshtasticd`. The separate [Meshtastic integration](https://github.com/meshtastic/home-assistant) adds devices, sensors, messages and automations to Home Assistant.
+Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This app runs the radio using `meshtasticd`. The separate [Meshtastic® integration](https://github.com/meshtastic/home-assistant) adds devices, sensors, messages and automations to Home Assistant.
+
+Home Assistant builds the app on your device when you install or update it. Allow extra time for downloads and compilation.
 
 **You need** a 64-bit Home Assistant OS host, administrator access, one factory-configured MeshTadpole and its antenna. You can do the setup in Home Assistant without SSH.
 
@@ -10,7 +12,7 @@ Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This ap
 
 [![Add this repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbruschill%2Fha-meshtasticd)
 
-1. Add the repository with the button above or paste `https://github.com/bruschill/ha-meshtasticd` into **Settings → Apps → Install app → ⋮ → Repositories**. Install **Meshtasticd for MeshTadpole**.
+1. Add the repository with the button above or paste `https://github.com/bruschill/ha-meshtasticd` into **Settings → Apps → Install app → ⋮ → Repositories**. Install **USB Gateway for MeshTadpole**.
 2. Keep protection mode on and the host port blank. Turn on **Start on boot** and start the app. Attach the antenna, then plug in the stick. Check **Log** for `Meshtastic TCP gateway listening`.
 3. Install **Meshtastic** from **Settings → Marketplace** or HACS and restart Home Assistant. Open **Settings → Devices & services**. Confirm the discovered gateway if offered. For integration v0.9.0, add **Meshtastic → TCP/IP** manually using host `23305127-meshtasticd` and port `4403`.
 4. Select your node, turn on **Enable Web Client** and leave the TCP proxy off. As an administrator, open **Meshtastic → Open** from the sidebar to [set the region and channels](meshtasticd/DOCS.md#3-set-the-region-and-channels-in-home-assistant).
@@ -22,14 +24,14 @@ Connect a USB MeshTadpole to the Raspberry Pi running Home Assistant OS. This ap
 ## Scope
 
 - One factory-configured [MeshTadpole](https://www.elecrow.com/meshtadpole-sx1262-usb-stick.html). The monitor checks USB ID `1a86:5512` and a [recognized product family](meshtasticd/DOCS.md#troubleshooting). If Linux omits the product, a small helper reads the USB descriptor from that device and accepts only the factory `MESHTOAD` label. The daemon reads the USB product information to select a radio profile. This ID is shared with other CH341 SPI devices. Use only one matching adapter and keep unrelated SPI programmers disconnected.
-- Raspberry Pi with 64-bit Home Assistant OS (`aarch64`). The image also provides `amd64` for x86 hosts.
+- Raspberry Pi with 64-bit Home Assistant OS (`aarch64`). 64-bit x86 hosts (`amd64`) are also supported.
 - The [upstream Debian image](https://hub.docker.com/r/meshtastic/meshtasticd) is pinned to the multi-architecture digest for version `2.7.26.54e0d8d`. The app copies the daemon and its radio profiles into a separate [Wolfi](https://github.com/wolfi-dev/os) runtime. The image includes the [firmware’s GPLv3 license](https://github.com/meshtastic/firmware/blob/54e0d8d0ab2ff56b3a9ce967e53f79e49af560fb/LICENSE) at `/usr/share/doc/meshtasticd/LICENSE`. The C compiler stays in the build stages.
 - The [Supervisor USB setting](https://developers.home-assistant.io/docs/apps/configuration/) exposes the raw USB bus. The app needs no privileged mode, host networking, general Supervisor API access or access to your Home Assistant configuration.
 - For the default GitHub installation, the TCP endpoint is `23305127-meshtasticd:4403` on the [internal network](https://developers.home-assistant.io/docs/apps/communication/). Other trusted apps on that network can also reach the node. No host port is published by default.
 
 ## Development
 
-[Contributing](CONTRIBUTING.md) covers local checks, the 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/images.yml) tests ARM64 and AMD64 images. The VM tests manual TCP setup on the published integration, then discovery and five simulated USB reconnects on a development build. It checks upgrades, rollback, backup restore, service restarts and reboot. Chromium verifies that an administrator can change the region and secondary channel and read them after a reload and USB reconnect. The integration must deny a standard user access to the radio web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
+[Contributing](CONTRIBUTING.md) covers local checks, the 48-hour Pi test and how to boot a disposable Home Assistant OS guest. [GitHub Actions](https://github.com/bruschill/ha-meshtasticd/actions/workflows/test.yml) tests ARM64 and AMD64 images. The VM tests manual TCP setup on the published integration, then discovery and five simulated USB reconnects on a development build. It checks upgrades, rollback, backup restore, service restarts and reboot. Chromium verifies that an administrator can change the region and secondary channel and read them after a reload and USB reconnect. The integration must deny a standard user access to the radio web client. Verify physical radio traffic separately using the [Pi checklist](meshtasticd/DOCS.md#4-verify-on-the-pi).
 
 Dependabot checks Docker and GitHub Actions weekly. Review upstream radio profiles and the pinned daemon version together before accepting an image change.
 
@@ -43,10 +45,14 @@ The runtime uses signed Wolfi packages and the minimal curl library for Supervis
 
 For glibc 2.44-r38, the [Wolfi recipe](https://github.com/wolfi-dev/os/blob/50d938dfe0aeb0e90d016c88f772262eb5b5d020/glibc-2.44.yaml) uses [the GNU 2.44 branch at ee48e27](https://sourceware.org/git/?p=glibc.git;a=shortlog;h=ee48e27846ae649d15d995b2acd74449ee697138). That revision includes the fixes for [CVE-2026-145112](https://sourceware.org/git/?p=glibc.git;a=commit;h=7a7432bf063144d8b581fb62b64bbb13daa12ddd) and [CVE-2026-146837](https://sourceware.org/git/?p=glibc.git;a=commit;h=cea36da5af2b359541efc2401dc256b8458af2ef). Verify the installed package revision if a scanner still flags either ID.
 
-On every tested build and each Thursday, [Grype](https://github.com/anchore/scan-action) scans the local image on each architecture. Open the **Report known vulnerabilities** step in each simulator job for the findings. A scanner error or an unreviewed high or critical finding fails the job before that image can be uploaded. The [reviewed exception](.github/grype.yaml) applies only to CVE-2026-146837 in the exact glibc APK revision above. Any new revision needs a fresh review. To see all matches locally, run `grype docker:ha-meshtasticd:test` after the simulator.
+On every tested build and each Thursday, [Grype](https://github.com/anchore/scan-action) scans the local image on each architecture. Open the **Report known vulnerabilities** step in each simulator job for the findings. A scanner error or an unreviewed high or critical finding fails the job. The [reviewed exception](.github/grype.yaml) applies only to CVE-2026-146837 in the exact glibc APK revision above. Any new revision needs a fresh review. To see all matches locally, run `grype docker:ha-meshtasticd:test` after the simulator.
 
-### Prebuilt images
+See the [release checklist](RELEASE.md) for installation, upgrade and rollback checks.
 
-Home Assistant builds from source. Before 1.0, the test jobs build both architectures without uploading images. Manual runs of **Test and build Tadpole** run the same tests. To keep a local image, run `docker build -t ha-meshtasticd:local meshtasticd` on the target architecture.
+## License and attribution
 
-Follow the [1.0 release checklist](RELEASE.md) before tagging a version or enabling downloads from GitHub Container Registry. It covers approval, anonymous pulls on both platforms, installation checks and rollback.
+Copyright (c) 2026 bruschill. The [MIT license](LICENSE) covers the original app code. See the [third-party notices](meshtasticd/NOTICE.md) and the [QEMU USB file notice](tests/macos/QEMU-USB-notice.txt) for the optional Mac test patch.
+
+This is an independent community project. Meshtastic LLC and the Open Home Foundation do not sponsor or endorse it.
+
+[Meshtastic®](https://meshtastic.org/) is a registered trademark of Meshtastic LLC. The [upstream projects](https://github.com/meshtastic) use several licenses. The software comes without warranty. Use it at your own risk.

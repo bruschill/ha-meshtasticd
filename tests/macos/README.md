@@ -2,7 +2,7 @@
 
 [Hardware results for 0.9.0](Tadpole-0.9.0-Mac-reconnect.md) · [Mac USB patch for QEMU 11.2.0](Tadpole-QEMU-11.2.0-Mac-USB.patch)
 
-Use this manual test to check USB recovery with a physical radio. The automated [HAOS suite](../haos.py) uses a simulated radio. The patch affects only the local emulator. It is separate from the app image and the Pi.
+Use this manual test to check USB recovery with a physical radio. The automated [HAOS suite](../haos.py) uses a simulated radio. The patch affects only the local emulator. Keep the [upstream USB file notice](QEMU-USB-notice.txt) with the patch. It is separate from the app image and the Pi.
 
 ## Build the test emulator
 
