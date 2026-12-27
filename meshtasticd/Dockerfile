@@ -25,7 +25,7 @@ RUN sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.s
         cp -a "/usr/share/doc/$pkg" /radio/usr/share/doc/ || exit 1; \
     done
 
-FROM cgr.dev/chainguard/wolfi-base@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS wolfi
+FROM cgr.dev/chainguard/wolfi-base@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc AS wolfi
 FROM wolfi AS libraries
 RUN apk upgrade --no-cache && apk add --no-cache build-base cmake curl-dev gnutls-dev jansson-dev libmicrohttpd-dev pkgconf zlib-dev
 COPY --from=sources /src/ /src/
